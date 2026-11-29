@@ -7,11 +7,15 @@ A small, installable Progressive Web App (PWA) for practicing conversations in a
 - A responsive chat screen with language, level, and topic choices.
 - Gemini-powered replies, corrections, and short grammar explanations.
 - Multiple dated conversations saved only in the browser's local storage; select an earlier chat to continue it.
+- Optional push-to-talk speech input, with a text preview you can edit before sending.
+- Spoken AI replies using voices available on the device, plus four illustrated partner choices.
 - A PWA manifest and service worker that cache the app shell for offline viewing.
 - A small Node.js backend with input checks and a basic per-minute request limit.
 - A sample environment file and automated tests.
 
 Sending a new message requires internet access and a valid Gemini API key. Offline mode loads the app shell; it does not generate AI replies offline. This project does not create accounts or send conversation history to a database. The current conversation is sent to Google's Gemini API so it can answer. Do not enter passwords, private details, or other sensitive information.
+
+Voice features depend on browser support and voices installed on the device. Microphone capture starts only after the learner presses **Start listening**. This app does not save microphone recordings; the browser's speech-recognition service may process audio according to that browser provider's terms. The recognized text is shown in the message box before sending.
 
 ## Windows 11 setup
 
@@ -19,12 +23,14 @@ Sending a new message requires internet access and a valid Gemini API key. Offli
 
 1. Open [https://nodejs.org/](https://nodejs.org/).
 2. Download and install the current **LTS** version (Node.js 20 or newer).
-3. Close and reopen PowerShell, then check:
+3. Close and reopen PowerShell, then check Node and npm:
 
    ```powershell
    node --version
-   npm --version
+   npm.cmd --version
    ```
+
+PowerShell may block the `npm.ps1` script on some computers. Use `npm.cmd` for the commands below; do not change PowerShell's script policy just to run this project.
 
 ### 2. Unzip the project
 
@@ -63,7 +69,7 @@ Do not add quotation marks around the key. The `.env` file is ignored by Git.
 In the same PowerShell window:
 
 ```powershell
-npm start
+npm.cmd start
 ```
 
 Open [http://localhost:5000](http://localhost:5000) in Chrome or Edge. Choose a language, skill level, and topic, then send a short message. Keep the PowerShell window open while using the app. To stop the server, press **Ctrl+C**.
@@ -73,10 +79,39 @@ Open [http://localhost:5000](http://localhost:5000) in Chrome or Edge. Choose a 
 Open a second PowerShell window in the project folder and run:
 
 ```powershell
-npm test
+npm.cmd test
 ```
 
 The checks cover the backend status, key-not-configured message, input validation, and serving the app shell. A live Gemini response also requires your own valid key and an internet connection.
+
+## Update an existing Windows installation
+
+The updated ZIP does not contain `.env`, so extracting it over the existing project folder will not replace your Gemini key. Conversation history and voice/avatar preferences are stored in your browser, not in the project folder.
+
+1. In the PowerShell window running the old version, press **Ctrl+C**.
+2. Open PowerShell in the existing `language-practice-partner` folder and make a private backup of your key file:
+
+   ```powershell
+   Copy-Item .env "$env:USERPROFILE\Documents\language-practice-partner.env.backup"
+   ```
+
+   Keep this backup private. Do not upload or send it to anyone.
+3. Download the new `Language-Practice-Partner.zip`. In File Explorer, right-click it and choose **Extract All…**. Choose the folder that contains your existing `language-practice-partner` folder as the destination—**not the project folder itself**.
+4. If Windows asks what to do with files that already exist, choose **Replace the files in the destination**. This updates the app files while leaving `.env` in place. Do not delete the old folder first.
+5. Open PowerShell in the updated `language-practice-partner` folder and start the app:
+
+   ```powershell
+   npm.cmd start
+   ```
+
+6. In the same browser you used before, open or refresh [http://localhost:5000](http://localhost:5000). Keep using the same browser and address so your saved conversations remain available.
+7. Optional: run the checks:
+
+   ```powershell
+   npm.cmd test
+   ```
+
+If `.env` is missing afterward, stop the app and copy your private backup back into the project folder as `.env`. Do not paste the key into chat.
 
 ## Install the PWA
 
@@ -87,7 +122,8 @@ Run the app at `http://localhost:5000` and open it in Chrome or Edge. The browse
 ```text
 language-practice-partner/
   public/
-    app.js                 Browser interactions and local history
+    app.js                 Browser interactions, history, and voice features
+    avatars/               Four original partner illustrations
     conversation-store.js  Local conversation collection and legacy migration
     icon-192.png           Install icon (192 x 192)
     icon-512.png           Install icon (512 x 512)
@@ -117,7 +153,7 @@ The assignment PDF also asks for a presentation, a working HTTPS website link, a
 
 ## Troubleshooting
 
-- **`node` or `npm` is not recognized:** Reinstall Node.js LTS, then close and reopen PowerShell.
+- **`node` is not recognized:** Reinstall Node.js LTS, then close and reopen PowerShell. In PowerShell use `npm.cmd`, not `npm`.
 - **The page opens but says Gemini is not set up:** Make sure `.env` is in the same folder as `server.js`, the key is on the `GEMINI_API_KEY=` line, and you restarted `npm start`.
 - **Gemini reports a key or quota problem:** Check that the key is active, that the Gemini API is available to its Google project, and that the project has not reached its current usage limits.
 - **The app opens but will not send:** Check internet access and keep the backend's PowerShell window running.
@@ -125,4 +161,4 @@ The assignment PDF also asks for a presentation, a working HTTPS website link, a
 
 ## Privacy and responsible use
 
-Chat text is kept in this browser's local storage and sent to Gemini when a message is submitted. Clear a session with **New session** in the app, or clear the browser's site data to remove saved history. Review AI corrections before treating them as authoritative; language can vary by region and context.
+Chat text and dated sessions are kept in this browser's local storage and sent to Gemini when a message is submitted. Voice/avatar choices are also kept locally. The app does not save microphone recordings; browser speech recognition may process the microphone audio according to the browser provider's terms. Review AI corrections before treating them as authoritative; language can vary by region and context.

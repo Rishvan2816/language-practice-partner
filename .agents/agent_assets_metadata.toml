@@ -14,3 +14,17 @@ mtime_ms = 1795970460918
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b8378d99-1e64-4ead-af6f-93205051ff74/d0a94d57-b87f-40f2-88eb-ccefe690d81a/4c968061-30d5-4fe2-aaba-c9ef26abf9d0"
 storage_version_token = "1795970494617807"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "wJT0E1GxqTVDl7v9Eyhn-"
+uri = "file://generated-artifacts/Language-Practice-Partner-latest.zip"
+type = "unspecified"
+title = "Language Practice Partner — latest ZIP"
+description = "Current merged app with dated conversation history, microphone input, spoken replies, selectable device voices and illustrated partners, plus Windows update instructions. No .env or real API key included."
+logical_id = "2bb64460-f0f6-4630-9a06-6b7a66a50dda"
+content_hash = "sha256:7c2061a0e6ce962bff61458b8ba3095b8475a68e2aea854498c699e85c8f8f6f"
+size = 221708
+mtime_ms = 1795976299791
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b8378d99-1e64-4ead-af6f-93205051ff74/2bb64460-f0f6-4630-9a06-6b7a66a50dda/46d0fb66-bac4-4aa4-80c3-69c45bd0ee3d"
+storage_version_token = "1795976325584551"
+content_type = "application/octet-stream"

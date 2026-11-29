@@ -286,9 +286,9 @@ function createServer({
         uses: 1,
         expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
         newSessionExpireTime: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
-        liveConnectConstraints: {
+        bidiGenerateContentSetup: {
           model: `models/${LIVE_MODEL}`,
-          config,
+          ...config,
         },
       };
 

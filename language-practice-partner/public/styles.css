@@ -79,6 +79,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .field select { width: 100%; min-height: 44px; appearance: none; padding: 0 36px 0 12px; border: 1px solid var(--line); border-radius: 11px; background: #fffdf8; color: var(--ink); font-size: 13px; cursor: pointer; }
 .field select:hover { border-color: #a9b9ad; }
 .scenario-hint { min-height: 34px; margin: -11px 0 0; padding-left: 10px; border-left: 2px solid var(--gold); color: var(--muted); font-size: 11px; line-height: 1.5; }
+.reply-language-hint { margin: -2px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
 .session-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 28px; padding: 13px 12px; border-radius: 13px; background: var(--mint); color: #315b4a; font-size: 11px; line-height: 1.5; }
 .session-note svg { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 1px; }
 .conversation { position: relative; display: flex; height: min(750px, calc(100dvh - 145px)); min-height: 540px; flex-direction: column; overflow: hidden; }
@@ -205,6 +206,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .field label { font-size: 11px; }
   .field select { min-height: 40px; font-size: 12px; }
   .scenario-field { grid-column: 1 / -1; }
+  .reply-language-field { grid-column: 1 / -1; }
   .scenario-hint { display: none; }
   .session-note { display: none; }
   .conversation { height: max(540px, calc(100dvh - 180px)); border-radius: 18px; }

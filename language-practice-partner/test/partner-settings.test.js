@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const {
   PARTNERS,
+  REPLY_LANGUAGES,
   SPEECH_LOCALES,
   SUPPORTED_LANGUAGES,
   matchingVoices,
@@ -16,7 +17,9 @@ const {
 
 test("practice languages and browser speech locales match the supported four", () => {
   assert.deepEqual(SUPPORTED_LANGUAGES, ["Tagalog", "English", "Japanese", "Korean"]);
+  assert.deepEqual(REPLY_LANGUAGES, ["Taglish", "Tagalog", "English", "Japanese", "Korean"]);
   assert.deepEqual(SPEECH_LOCALES, {
+    Taglish: "fil-PH",
     Tagalog: "fil-PH",
     English: "en-US",
     Japanese: "ja-JP",
@@ -54,10 +57,11 @@ test("every partner has a distinct personality and voice delivery preset", () =>
 test("device voices are saved and restored independently for each language", () => {
   const preferences = normalizeVoicePreferences({
     avatar: "moss",
-    voicesByLanguage: { English: "voice-en", Japanese: "voice-ja" },
+    voicesByLanguage: { Taglish: "voice-tl", English: "voice-en", Japanese: "voice-ja" },
   });
 
   assert.equal(preferences.avatar, "moss");
+  assert.equal(voiceURIForLanguage(preferences, "Taglish"), "voice-tl");
   assert.equal(voiceURIForLanguage(preferences, "English"), "voice-en");
   assert.equal(voiceURIForLanguage(preferences, "Japanese"), "voice-ja");
   assert.equal(voiceURIForLanguage(preferences, "Korean"), "");
@@ -67,6 +71,12 @@ test("device voices are saved and restored independently for each language", () 
   setVoiceURIForLanguage(preferences, "Korean", "");
   assert.equal(voiceURIForLanguage(preferences, "Korean"), "");
   assert.equal(voiceURIForLanguage(preferences, "English"), "voice-en");
+});
+
+test("Taglish voice settings accept a Filipino device voice", () => {
+  const preferences = normalizeVoicePreferences(null);
+  setVoiceURIForLanguage(preferences, "Taglish", "filipino-device-voice");
+  assert.equal(voiceURIForLanguage(preferences, "Taglish"), "filipino-device-voice");
 });
 
 test("legacy device voice preference migrates to the active language", () => {

@@ -8,12 +8,12 @@
   <title>Say Something — Language Practice Partner</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=12">
+  <link rel="stylesheet" href="/styles.css?v=13">
   <script src="/conversation-store.js" defer></script>
   <script src="/partner-settings.js" defer></script>
   <script src="/speech-animation.js" defer></script>
   <script src="/speech-playback.js" defer></script>
-  <script src="/app.js?v=12" defer></script>
+  <script src="/app.js?v=13" defer></script>
 </head>
 <body>
   <main class="app-shell">
@@ -68,6 +68,19 @@
                 <option value="Korean">Korean</option>
               </select>
             </div>
+          </div>
+          <div class="field reply-language-field">
+            <label for="reply-language">Partner replies in</label>
+            <div class="select-wrap">
+              <select id="reply-language" name="replyLanguage">
+                <option value="Taglish" selected>Taglish (default)</option>
+                <option value="Tagalog">Tagalog</option>
+                <option value="English">English</option>
+                <option value="Japanese">Japanese</option>
+                <option value="Korean">Korean</option>
+              </select>
+            </div>
+            <p class="reply-language-hint">Used for explanations and speech. Japanese/Korean terms keep their script and include pronunciation help.</p>
           </div>
           <div class="field">
             <label for="level">Your level</label>
@@ -132,7 +145,7 @@
           </div>
           <div class="voice-controls">
             <div class="voice-playback">
-              <label for="voice-select">Partner voice</label>
+              <label for="voice-select">Partner voice for replies</label>
               <div class="voice-row">
                 <div class="select-wrap voice-select-wrap">
                   <select id="voice-select" name="voice">
@@ -148,7 +161,7 @@
               <button class="voice-button voice-button-soft" id="speech-stop" type="button">Stop &amp; send</button>
             </div>
           </div>
-          <p class="speech-privacy">Speech recognition starts only after you press “Start listening.” Choose “Stop &amp; send” when finished; this app saves the recognized text, not microphone audio. Your browser’s speech service may process the audio. Tagalog voices depend on what your device provides.</p>
+          <p class="speech-privacy">Speech recognition starts only after you press “Start listening.” Choose “Stop &amp; send” when finished; this app saves the recognized text, not microphone audio. Your browser’s speech service may process the audio. The selected reply language controls speech input and playback; Taglish uses a Filipino/Tagalog device voice when available.</p>
           <p class="speech-status" id="speech-status" role="status" aria-live="polite">Voice tools may not be available in this browser. You can always type and send a message.</p>
           <p class="speech-transcript" id="speech-transcript" aria-live="polite"></p>
         </section>

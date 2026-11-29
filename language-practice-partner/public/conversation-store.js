@@ -10,6 +10,7 @@
 
   const HISTORY_KEY = "say-something-conversations-v1";
   const LEGACY_KEY = "say-something-session-v1";
+  const REPLY_LANGUAGES = ["Taglish", "Tagalog", "English", "Japanese", "Korean"];
 
   function normalizeMessages(value) {
     if (!Array.isArray(value)) return [];
@@ -45,6 +46,9 @@
       updatedAt,
       settings: {
         language: typeof settings.language === "string" ? settings.language : "English",
+        replyLanguage: REPLY_LANGUAGES.includes(settings.replyLanguage)
+          ? settings.replyLanguage
+          : "Taglish",
         level: typeof settings.level === "string" ? settings.level : "Beginner",
         scenario:
           typeof settings.scenario === "string" ? settings.scenario : "Meeting someone new",
@@ -105,6 +109,9 @@
       updatedAt: timestamp,
       settings: {
         language: settings.language,
+        replyLanguage: REPLY_LANGUAGES.includes(settings.replyLanguage)
+          ? settings.replyLanguage
+          : "Taglish",
         level: settings.level,
         scenario: settings.scenario,
       },

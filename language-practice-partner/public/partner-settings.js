@@ -9,7 +9,9 @@
   "use strict";
 
   const SUPPORTED_LANGUAGES = Object.freeze(["Tagalog", "English", "Japanese", "Korean"]);
+  const REPLY_LANGUAGES = Object.freeze(["Taglish", "Tagalog", "English", "Japanese", "Korean"]);
   const SPEECH_LOCALES = Object.freeze({
+    Taglish: "fil-PH",
     Tagalog: "fil-PH",
     English: "en-US",
     Japanese: "ja-JP",
@@ -56,7 +58,7 @@
 
   function normalizeVoicePreferences(saved) {
     const voicesByLanguage = {};
-    for (const language of SUPPORTED_LANGUAGES) {
+    for (const language of REPLY_LANGUAGES) {
       const voiceURI = saved?.voicesByLanguage?.[language];
       if (typeof voiceURI === "string" && voiceURI) {
         voicesByLanguage[language] = voiceURI;
@@ -71,7 +73,7 @@
 
   function migrateLegacyVoicePreference(preferences, language) {
     if (
-      SUPPORTED_LANGUAGES.includes(language) &&
+      REPLY_LANGUAGES.includes(language) &&
       preferences.legacyVoiceURI &&
       !preferences.voicesByLanguage[language]
     ) {
@@ -104,7 +106,7 @@
   }
 
   function setVoiceURIForLanguage(preferences, language, voiceURI) {
-    if (!SUPPORTED_LANGUAGES.includes(language)) return;
+    if (!REPLY_LANGUAGES.includes(language)) return;
     if (typeof voiceURI === "string" && voiceURI) {
       preferences.voicesByLanguage[language] = voiceURI;
     } else {
@@ -114,6 +116,7 @@
 
   return {
     PARTNERS,
+    REPLY_LANGUAGES,
     SPEECH_LOCALES,
     SUPPORTED_LANGUAGES,
     matchingVoices,

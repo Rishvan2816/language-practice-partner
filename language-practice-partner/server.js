@@ -14,6 +14,7 @@ const RATE_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT = 12;
 
 const LANGUAGES = new Set(SUPPORTED_LANGUAGES);
+const REPLY_LANGUAGES = new Set(["Taglish", "Tagalog", "English", "Japanese", "Korean"]);
 
 const LEVELS = new Set(["Beginner", "Elementary", "Intermediate", "Advanced"]);
 const SCENARIOS = new Set([
@@ -91,6 +92,8 @@ function validateChatInput(data) {
     return { error: `Keep each message under ${MAX_MESSAGE_LENGTH} characters.` };
   }
   if (!LANGUAGES.has(data.language)) return { error: "Choose a supported language." };
+  const replyLanguage = data.replyLanguage === undefined ? "Taglish" : data.replyLanguage;
+  if (!REPLY_LANGUAGES.has(replyLanguage)) return { error: "Choose a supported reply language." };
   if (!LEVELS.has(data.level)) return { error: "Choose a supported skill level." };
   if (!SCENARIOS.has(data.scenario)) return { error: "Choose a conversation topic." };
   const partner = data.partner === undefined ? "sunny" : data.partner;
@@ -100,6 +103,7 @@ function validateChatInput(data) {
     value: {
       message,
       language: data.language,
+      replyLanguage,
       level: data.level,
       scenario: data.scenario,
       partner,
@@ -108,17 +112,21 @@ function validateChatInput(data) {
   };
 }
 
-function createGeminiPrompt({ language, level, scenario, partner = "sunny" }) {
+function createGeminiPrompt({ language, replyLanguage = "Taglish", level, scenario, partner = "sunny" }) {
   const persona = PARTNERS[partner]?.persona || PARTNERS.sunny.persona;
   return [
     "You are a patient, encouraging language conversation partner for a student.",
     `Partner personality: ${persona}`,
     "Reflect this personality in your tone without overriding language accuracy, kindness, or the learner's level.",
-    `Practice language: ${language}. Learner level: ${level}. Conversation topic: ${scenario}.`,
-    "Reply primarily in the practice language, using vocabulary and sentence length suited to the learner's level.",
-    "Keep the conversation natural and brief. Ask one simple follow-up question in your reply.",
+    `Practice language (the language being learned): ${language}. Reply and explanation language: ${replyLanguage}. Learner level: ${level}. Conversation topic: ${scenario}.`,
+    "Keep the practice language separate from the reply language. Answer questions and explain vocabulary in the selected reply language, using vocabulary and sentence length suited to the learner's level.",
+    "When the reply language is Taglish, use a natural, easy mix of Filipino/Tagalog and English; do not answer in English only.",
+    "When the learner asks for a translation or equivalent, keep the requested practice-language word in its original writing and explain its meaning in the selected reply language.",
+    "For Japanese and Korean beginner questions, include the native script, a simple readable pronunciation (romaji for Japanese or romanization for Korean), and a short meaning in the selected reply language. Add at most one short example with its translation.",
+    "Do not assume a beginner understands Japanese, Korean, or the other practice language. Avoid replying entirely in the practice language unless the learner asks for immersion.",
+    "Keep the conversation natural and brief. Ask one simple follow-up question when it fits; do not force one after a direct translation.",
     "Check the learner's latest message for meaningful grammar, word choice, or spelling errors.",
-    "If there is an error, give a corrected version and explain the main grammar point briefly in English.",
+    "If there is an error, give a corrected version and explain the main grammar point briefly in the selected reply language.",
     "If there is no meaningful error, set correction and explanation to empty strings; do not invent a mistake.",
     "Be kind and never shame the learner. Do not claim a phrase is wrong when it is a valid regional or informal form.",
     "Return only a JSON object with string fields: reply, correction, explanation.",

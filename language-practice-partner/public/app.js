@@ -34,6 +34,7 @@
   const partnerSettings = window.PartnerSettings;
   const $ = (selector) => document.querySelector(selector);
   const languageSelect = $("#language");
+  const replyLanguageSelect = $("#reply-language");
   const levelSelect = $("#level");
   const scenarioSelect = $("#scenario");
   const form = $("#chat-form");
@@ -95,6 +96,7 @@
   });
   const getSettings = () => ({
     language: languageSelect.value,
+    replyLanguage: replyLanguageSelect.value,
     level: levelSelect.value,
     scenario: scenarioSelect.value
   });
@@ -212,6 +214,11 @@
         languageSelect.value = "English";
         unsupportedActiveLanguage = conversation.settings.language;
       }
+      if (partnerSettings.REPLY_LANGUAGES.includes(conversation.settings.replyLanguage)) {
+        replyLanguageSelect.value = conversation.settings.replyLanguage;
+      } else {
+        replyLanguageSelect.value = "Taglish";
+      }
       if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
         levelSelect.value = conversation.settings.level;
       }
@@ -236,13 +243,13 @@
   function updateSettingsDisplay() {
     partnerContext.textContent = unsupportedActiveLanguage
       ? `${unsupportedActiveLanguage} · saved conversation`
-      : `${getSettings().language} · ${levelSelect.options[levelSelect.selectedIndex].text}`;
+      : `${getSettings().language} · ${levelSelect.options[levelSelect.selectedIndex].text} · replies in ${getSettings().replyLanguage}`;
     scenarioHint.textContent = scenarioHints[scenarioSelect.value] || "Choose a scene to get the conversation started.";
     languageSelect.disabled = Boolean(unsupportedActiveLanguage);
     input.disabled = Boolean(unsupportedActiveLanguage);
     input.placeholder = unsupportedActiveLanguage
       ? "Start a new conversation to practice…"
-      : `Write a message in ${getSettings().language}…`;
+      : `Write a message in ${getSettings().replyLanguage}…`;
     historicLanguageWarning.hidden = !unsupportedActiveLanguage;
     historicLanguageWarning.textContent = unsupportedActiveLanguage
       ? `This saved conversation is in ${unsupportedActiveLanguage}, which is no longer supported. Its messages remain readable. Start a new conversation to practice Tagalog, English, Japanese, or Korean.`
@@ -370,7 +377,7 @@
   }
 
   function speechLocale() {
-    return partnerSettings.SPEECH_LOCALES[getSettings().language] || "en-US";
+    return partnerSettings.SPEECH_LOCALES[getSettings().replyLanguage] || "fil-PH";
   }
 
   function configurePartnerImage(image, partnerId) {
@@ -424,7 +431,7 @@
   function findSelectedVoice() {
     const selectedVoiceURI = partnerSettings.voiceURIForLanguage(
       voicePreferences,
-      languageSelect.value
+      replyLanguageSelect.value
     );
     if (selectedVoiceURI === DEVICE_DEFAULT_VOICE) return undefined;
     const savedVoice = availableVoices.find(
@@ -446,7 +453,7 @@
     compatibleVoices = partnerSettings.matchingVoices(availableVoices, speechLocale());
     let previousChoice = partnerSettings.voiceURIForLanguage(
       voicePreferences,
-      languageSelect.value
+      replyLanguageSelect.value
     );
     const savedVoice = availableVoices.find(
       (voice, index) => deviceVoiceKey(voice, index) === previousChoice
@@ -467,7 +474,7 @@
       ? "Speech not available"
       : compatibleVoices.length
         ? "Device default"
-        : `No ${getSettings().language} voice installed`;
+        : `No ${getSettings().replyLanguage} voice installed`;
     voiceSelect.append(defaultOption);
 
     for (const voice of compatibleVoices) {
@@ -481,27 +488,31 @@
     if (selectedVoice) {
       const selectedIndex = availableVoices.indexOf(selectedVoice);
       previousChoice = deviceVoiceKey(selectedVoice, selectedIndex);
-      partnerSettings.setVoiceURIForLanguage(voicePreferences, languageSelect.value, previousChoice);
+      partnerSettings.setVoiceURIForLanguage(voicePreferences, replyLanguageSelect.value, previousChoice);
       voiceSelect.value = previousChoice;
     } else {
       const useExplicitDefault = previousChoice === DEVICE_DEFAULT_VOICE;
       previousChoice = useExplicitDefault ? DEVICE_DEFAULT_VOICE : "";
-      partnerSettings.setVoiceURIForLanguage(voicePreferences, languageSelect.value, previousChoice);
+      partnerSettings.setVoiceURIForLanguage(voicePreferences, replyLanguageSelect.value, previousChoice);
       voiceSelect.value = DEVICE_DEFAULT_VOICE;
     }
     saveVoicePreferences();
     if (!speechSynthesisSupported) {
       voiceSelect.title = "Spoken replies are not available in this browser. You can still read every reply.";
     } else if (!compatibleVoices.length) {
-      voiceSelect.title = `No voice for ${getSettings().language} is installed. The browser default may sound different.`;
+      voiceSelect.title = `No voice for ${getSettings().replyLanguage} is installed. The browser default may sound different.`;
     } else {
-      voiceSelect.title = `Only voices for ${getSettings().language} are shown.`;
+      voiceSelect.title = `Only voices for ${getSettings().replyLanguage} are shown.`;
     }
     refreshSpeechControls();
   }
 
   function initializeVoiceControls() {
     partnerSettings.migrateLegacyVoicePreference(voicePreferences, languageSelect.value);
+    const savedTagalogVoice = partnerSettings.voiceURIForLanguage(voicePreferences, "Tagalog");
+    if (!partnerSettings.voiceURIForLanguage(voicePreferences, "Taglish") && savedTagalogVoice) {
+      partnerSettings.setVoiceURIForLanguage(voicePreferences, "Taglish", savedTagalogVoice);
+    }
     saveVoicePreferences();
     renderPartnerAvatar();
     if (avatarSelect) avatarSelect.value = voicePreferences.avatar;
@@ -550,7 +561,7 @@
       if (speechStartButton) speechStartButton.hidden = true;
       if (speechStopButton) speechStopButton.hidden = true;
       setSpeechStatus("Speech input is not available in this browser. Type your message below instead.");
-    } else if (getSettings().language === "Tagalog" && !compatibleVoices.length) {
+    } else if (["Taglish", "Tagalog"].includes(getSettings().replyLanguage) && !compatibleVoices.length) {
       setSpeechStatus("Voice controls are ready, but this device has no Filipino/Tagalog voice. The browser default may sound different.");
     } else {
       setSpeechStatus("Voice controls are ready. Choose Start listening whenever you want to speak.");
@@ -591,12 +602,13 @@
     const partner = avatarChoices[partnerId];
     if (!partner) return;
     const samples = {
+      Taglish: `Kumusta! Ako si ${partner.label}. Let's practice together, one small step at a time.`,
       Tagalog: `Kumusta! Ako si ${partner.label}. Magpraktis tayo nang paisa-isang hakbang.`,
       English: `Hi! I'm ${partner.label}. Let's practice together, one small step at a time.`,
       Japanese: `こんにちは！${partner.label}です。一緒に少しずつ練習しましょう。`,
       Korean: `안녕하세요! 저는 ${partner.label}예요. 함께 조금씩 연습해 봐요.`
     };
-    speakText(samples[languageSelect.value] || samples.English, `${partner.label}'s voice preview`, partnerId);
+    speakText(samples[replyLanguageSelect.value] || samples.Taglish, `${partner.label}'s voice preview`, partnerId);
   }
 
   function speakLatestReply() {
@@ -1072,6 +1084,9 @@
     if (!unsupportedActiveLanguage) {
       languageSelect.value = conversation.settings.language;
     }
+    replyLanguageSelect.value = partnerSettings.REPLY_LANGUAGES.includes(conversation.settings.replyLanguage)
+      ? conversation.settings.replyLanguage
+      : "Taglish";
     populateVoiceSelect();
     if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
       levelSelect.value = conversation.settings.level;
@@ -1115,7 +1130,7 @@
     stopSpeechPlayback(false);
     partnerSettings.setVoiceURIForLanguage(
       voicePreferences,
-      languageSelect.value,
+      replyLanguageSelect.value,
       voiceSelect.value
     );
     saveVoicePreferences();
@@ -1125,9 +1140,12 @@
   speechStopButton.addEventListener("click", stopVoiceCapture);
   speakLatestButton.addEventListener("click", speakLatestReply);
   stopSpeakingButton.addEventListener("click", () => stopSpeechPlayback());
-  [languageSelect, levelSelect, scenarioSelect].forEach((select) => {
+  [languageSelect, replyLanguageSelect, levelSelect, scenarioSelect].forEach((select) => {
     select.addEventListener("change", () => {
-      if (select === languageSelect) populateVoiceSelect();
+      if (select === replyLanguageSelect) {
+        stopVoiceForConversationChange();
+        populateVoiceSelect();
+      }
       updateSettingsDisplay();
       refreshAvailability();
     });

@@ -49,6 +49,7 @@
         scenario:
           typeof settings.scenario === "string" ? settings.scenario : "Meeting someone new",
       },
+      partner: typeof value.partner === "string" && value.partner ? value.partner : "sunny",
       messages: normalizeMessages(value.messages),
     };
   }
@@ -107,6 +108,7 @@
         level: settings.level,
         scenario: settings.scenario,
       },
+      partner: typeof settings.partner === "string" && settings.partner ? settings.partner : "sunny",
       messages: [],
     };
   }

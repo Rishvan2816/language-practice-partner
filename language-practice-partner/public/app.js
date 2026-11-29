@@ -97,6 +97,11 @@
     scenario: scenarioSelect.value
   });
 
+  const getConversationSettings = () => ({
+    ...getSettings(),
+    partner: voicePreferences.avatar
+  });
+
   function createConversationId() {
     if (window.crypto?.randomUUID) return window.crypto.randomUUID();
     return `session-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -158,6 +163,9 @@
       const conversation = getActiveConversation();
       if (!conversation) return;
       if (!unsupportedActiveLanguage) conversation.settings = getSettings();
+      conversation.partner = avatarChoices[voicePreferences.avatar]
+        ? voicePreferences.avatar
+        : "sunny";
       conversation.messages = messages.map((item) => ({
         role: item.role,
         text: item.text,
@@ -185,10 +193,16 @@
       let conversation = getActiveConversation();
 
       if (!conversation) {
-        conversation = ConversationStore.createConversation(getSettings(), createConversationId());
+        conversation = ConversationStore.createConversation(
+          getConversationSettings(),
+          createConversationId()
+        );
         conversations.unshift(conversation);
         activeConversationId = conversation.id;
       }
+      voicePreferences.avatar = avatarChoices[conversation.partner]
+        ? conversation.partner
+        : "sunny";
 
       if (partnerSettings.SUPPORTED_LANGUAGES.includes(conversation.settings.language)) {
         languageSelect.value = conversation.settings.language;
@@ -204,9 +218,13 @@
       }
       messages = ConversationStore.cleanMessages(conversation.messages);
       conversation.messages = messages;
+      saveVoicePreferences();
       renderHistory();
     } catch {
-      const conversation = ConversationStore.createConversation(getSettings(), createConversationId());
+      const conversation = ConversationStore.createConversation(
+        getConversationSettings(),
+        createConversationId()
+      );
       conversations = [conversation];
       activeConversationId = conversation.id;
       messages = [];
@@ -888,7 +906,7 @@
     stopVoiceForConversationChange();
     saveState();
     const conversation = ConversationStore.createConversation(
-      getSettings(),
+      getConversationSettings(),
       createConversationId()
     );
     conversations.unshift(conversation);
@@ -916,6 +934,11 @@
     stopVoiceForConversationChange();
     saveState();
     activeConversationId = conversation.id;
+    voicePreferences.avatar = avatarChoices[conversation.partner]
+      ? conversation.partner
+      : "sunny";
+    saveVoicePreferences();
+    renderPartnerAvatar();
     messages = [...conversation.messages];
     unsupportedActiveLanguage = partnerSettings.SUPPORTED_LANGUAGES.includes(conversation.settings.language)
       ? ""
@@ -953,6 +976,11 @@
     stopSpeechPlayback(false);
     voicePreferences.avatar = avatarSelect.value;
     saveVoicePreferences();
+    const conversation = getActiveConversation();
+    if (conversation) {
+      conversation.partner = voicePreferences.avatar;
+      saveState();
+    }
     renderPartnerAvatar();
     renderMessages();
   });

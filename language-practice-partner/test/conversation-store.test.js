@@ -33,6 +33,7 @@ test("migrates the existing single conversation without losing its messages or s
   assert.equal(state.conversations.length, 1);
   assert.equal(state.activeId, "legacy-1796034600000");
   assert.equal(state.conversations[0].settings.language, "Spanish");
+  assert.equal(state.conversations[0].partner, "sunny");
   assert.deepEqual(
     state.conversations[0].messages.map((item) => item.text),
     ["Hola", "¡Hola!"],
@@ -48,13 +49,13 @@ test("migrates the existing single conversation without losing its messages or s
 test("stores separate conversations and restores the selected conversation", () => {
   const storage = createMemoryStorage();
   const first = Store.createConversation(
-    { language: "English", level: "Beginner", scenario: "Meeting someone new" },
+    { language: "English", level: "Beginner", scenario: "Meeting someone new", partner: "moss" },
     "chat-1",
     "2026-11-29T10:00:00.000Z",
   );
   first.messages.push({ role: "user", text: "Hello" });
   const second = Store.createConversation(
-    { language: "Japanese", level: "Intermediate", scenario: "Travel and directions" },
+    { language: "Japanese", level: "Intermediate", scenario: "Travel and directions", partner: "coco" },
     "chat-2",
     "2026-11-30T10:00:00.000Z",
   );
@@ -66,6 +67,50 @@ test("stores separate conversations and restores the selected conversation", () 
   assert.deepEqual(restored.conversations.map((item) => item.id), ["chat-2", "chat-1"]);
   assert.equal(restored.conversations[1].messages[0].text, "Hello");
   assert.equal(restored.conversations[0].settings.language, "Japanese");
+  assert.equal(restored.conversations[1].partner, "moss");
+  assert.equal(restored.conversations[0].partner, "coco");
+});
+
+test("saves a partner selection change without changing the conversation content", () => {
+  const storage = createMemoryStorage();
+  const conversation = Store.createConversation(
+    { language: "Korean", level: "Advanced", scenario: "At a café", partner: "sunny" },
+    "chat-partner-switch",
+    "2026-11-30T10:00:00.000Z",
+  );
+  conversation.messages.push({ role: "user", text: "커피 한 잔 주세요." });
+  Store.save(storage, { conversations: [conversation], activeId: conversation.id });
+
+  conversation.partner = "sky";
+  Store.save(storage, { conversations: [conversation], activeId: conversation.id });
+  const restored = Store.load(storage).conversations[0];
+
+  assert.equal(restored.partner, "sky");
+  assert.deepEqual(restored.settings, {
+    language: "Korean",
+    level: "Advanced",
+    scenario: "At a café",
+  });
+  assert.deepEqual(restored.messages, [
+    { role: "user", text: "커피 한 잔 주세요." },
+  ]);
+});
+
+test("uses the default partner when saved partner data is missing or invalid", () => {
+  const storage = createMemoryStorage({
+    [Store.HISTORY_KEY]: JSON.stringify({
+      version: 1,
+      activeId: "older-chat",
+      conversations: [
+        { id: "older-chat", settings: { language: "English" }, messages: [] },
+        { id: "newer-chat", partner: 42, settings: { language: "Japanese" }, messages: [] },
+      ],
+    }),
+  });
+
+  const state = Store.load(storage);
+  assert.equal(state.conversations.find((item) => item.id === "older-chat").partner, "sunny");
+  assert.equal(state.conversations.find((item) => item.id === "newer-chat").partner, "sunny");
 });
 
 test("uses the most recent conversation when a saved active ID is no longer present", () => {

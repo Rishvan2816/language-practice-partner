@@ -3,10 +3,8 @@
 const assert = require("node:assert/strict");
 const { after, before, test } = require("node:test");
 const {
-  createLiveSessionConfig,
   createServer,
   validateChatInput,
-  validateLiveInput,
 } = require("../server");
 
 let server;
@@ -47,133 +45,12 @@ test("chat explains that a private API key is needed", async () => {
   });
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /private \.env file/i);
-
-  const liveResponse = await fetch(`${baseUrl}/api/live-token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      language: "English",
-      level: "Beginner",
-      scenario: "Meeting someone new",
-      partner: "sunny",
-    }),
-  });
-  assert.equal(liveResponse.status, 503);
-  assert.match((await liveResponse.json()).error, /live voice is not set up/i);
 });
 
-test("live voice validation only accepts supported languages and partners", () => {
-  const base = {
-    language: "Tagalog",
-    level: "Beginner",
-    scenario: "Meeting someone new",
-    partner: "moss",
-  };
-  assert.equal(validateLiveInput(base).value.language, "Tagalog");
-  assert.match(validateLiveInput({ ...base, language: "Spanish" }).error, /supported language/i);
-  assert.match(validateLiveInput({ ...base, partner: "unknown" }).error, /supported practice partner/i);
-
-  const config = createLiveSessionConfig(base);
-  assert.deepEqual(config.responseModalities, ["AUDIO"]);
-  assert.deepEqual(config.inputAudioTranscription, {});
-  assert.deepEqual(config.outputAudioTranscription, {});
-  assert.equal(config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Sulafat");
-  assert.match(config.systemInstruction.parts[0].text, /actual speech audio/i);
-  assert.match(config.systemInstruction.parts[0].text, /pronunciation or grammar issue/i);
-});
-
-test("live token endpoint keeps the API key server-side and restricts its model and voice", async () => {
-  let observedUrl = "";
-  let observedKey = "";
-  let observedRequest = null;
-  const liveServer = createServer({
-    apiKey: "live-test-secret",
-    fetchImpl: async (url, options) => {
-      observedUrl = url;
-      observedKey = options.headers["x-goog-api-key"];
-      observedRequest = JSON.parse(options.body);
-      return new Response(JSON.stringify({ name: "auth_tokens/short-lived-test-token" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
-    },
-  });
-  await new Promise((resolve) => liveServer.listen(0, "127.0.0.1", resolve));
-  const liveUrl = `http://127.0.0.1:${liveServer.address().port}`;
-
-  try {
-    const response = await fetch(`${liveUrl}/api/live-token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        language: "Korean",
-        level: "Intermediate",
-        scenario: "At a café",
-        partner: "coco",
-      }),
-    });
-    assert.equal(response.status, 200);
-    const result = await response.json();
-    assert.equal(result.token, "auth_tokens/short-lived-test-token");
-    assert.equal(result.model, "models/gemini-3.8-live");
-    assert.equal(observedUrl, "https://generativelanguage.googleapis.com/v1beta/auth_tokens");
-    assert.equal(observedKey, "live-test-secret");
-    assert.equal(observedRequest.uses, 1);
-    assert.equal(observedRequest.bidiGenerateContentSetup.model, "models/gemini-3.8-live");
-    assert.equal(observedRequest.liveConnectConstraints, undefined);
-    assert.equal(
-      observedRequest.bidiGenerateContentSetup.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
-      "Fenrir",
-    );
-    assert.equal(observedRequest.bidiGenerateContentSetup.responseModalities[0], "AUDIO");
-    assert.equal(result.model, "models/gemini-3.8-live");
-    assert.doesNotMatch(JSON.stringify(result), /live-test-secret/);
-    assert.equal(result.config.systemInstruction.parts[0].text, observedRequest.bidiGenerateContentSetup.systemInstruction.parts[0].text);
-  } finally {
-    await new Promise((resolve, reject) => {
-      liveServer.close((error) => (error ? reject(error) : resolve()));
-    });
-  }
-});
-
-test("live token errors include a safe upstream reason without exposing the API key", async () => {
-  const liveServer = createServer({
-    apiKey: "live-test-secret",
-    fetchImpl: async () => new Response(
-      JSON.stringify({
-        error: {
-          code: 403,
-          status: "PERMISSION_DENIED",
-          message: "Project live-test-secret does not have permission to use this model.",
-        },
-      }),
-      { status: 403, headers: { "Content-Type": "application/json" } },
-    ),
-  });
-  await new Promise((resolve) => liveServer.listen(0, "127.0.0.1", resolve));
-  const liveUrl = `http://127.0.0.1:${liveServer.address().port}`;
-
-  try {
-    const response = await fetch(`${liveUrl}/api/live-token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        language: "English",
-        level: "Beginner",
-        scenario: "Meeting someone new",
-        partner: "sunny",
-      }),
-    });
-    assert.equal(response.status, 502);
-    const result = await response.json();
-    assert.match(result.error, /PERMISSION_DENIED/);
-    assert.match(result.error, /\[redacted\]/);
-    assert.doesNotMatch(result.error, /live-test-secret/);
-  } finally {
-    await new Promise((resolve, reject) => {
-      liveServer.close((error) => (error ? reject(error) : resolve()));
-    });
-  }
+test("removed Live API route is no longer exposed", async () => {
+  const response = await fetch(`${baseUrl}/api/live-token`, { method: "POST" });
+  assert.equal(response.status, 404);
+  assert.match((await response.json()).error, /route not found/i);
 });
 
 test("chat input accepts only supported languages and rejects invalid settings", () => {
@@ -275,33 +152,40 @@ test("voice controls and illustrated avatars are served from the local app shell
     "speech-stop",
     "speech-transcript",
     "speech-status",
-    "live-start",
-    "live-stop",
-    "live-status",
-    "live-transcript",
     "historic-language-warning",
   ]) {
     assert.match(page, new RegExp(`id="${id}"`));
   }
-  assert.match(page, /does not save raw microphone audio/i);
-  assert.match(page, /src="\/app\.js\?v=11"/);
-  assert.match(page, /href="\/styles\.css\?v=11"/);
+  assert.match(page, /saves the recognized text, not microphone audio/i);
+  assert.match(page, /Stop &amp; send/);
+  assert.match(page, /src="\/app\.js\?v=12"/);
+  assert.match(page, /href="\/styles\.css\?v=12"/);
+  assert.doesNotMatch(page, /live conversation|live-voice|live-audio/i);
   assert.match(page, /value="Tagalog">Tagalog/);
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=11/);
-  assert.match(serviceWorker, /\/live-audio\.js/);
-  assert.match(page, /streams microphone audio to Google while active/i);
+  assert.match(serviceWorker, /\/app\.js\?v=12/);
+  assert.doesNotMatch(serviceWorker, /live-audio|v=11/);
   assert.match(serviceWorker, /\/speech-playback\.js/);
   const appScript = await fetch(`${baseUrl}/app.js`).then((response) => response.text());
   assert.match(appScript, /createLearningNoteSpeechButton/);
   assert.match(appScript, /speakLatestReply/);
+  assert.match(appScript, /finishVoiceCapture/);
+  assert.match(appScript, /recognition\.continuous = true/);
+  assert.match(appScript, /recognition\.onend = \(\) => \{\s*if \(run !== recognitionRun\) return;\s*finishVoiceCapture\(run\)/s);
+  assert.match(appScript, /void sendMessage\(message, \{ speakReply: true \}\)/);
+  assert.match(appScript, /if \(speakReply\) \{\s*const replyBubble/s);
+  assert.match(appScript, /speakReply = false/);
+  assert.doesNotMatch(appScript, /api\/live-token|startLiveConversation|LiveAudio/);
   assert.match(appScript, /stopSpeechPlayback/);
   assert.match(appScript, /Kumusta! Ano ang pangalan mo\?/);
   assert.match(appScript, /SPEECH_LOCALES/);
   const speechPlaybackScript = await fetch(`${baseUrl}/speech-playback.js`).then((response) => response.text());
   assert.match(speechPlaybackScript, /createSpeechPlayback/);
+  const styles = await fetch(`${baseUrl}/styles.css`).then((response) => response.text());
+  assert.match(styles, /\.message-list\s*\{[^}]*min-height:\s*0/s);
+  assert.match(styles, /\.conversation\s*\{[^}]*height:\s*min\(/s);
   for (const asset of ["/app.js", "/styles.css", "/sw.js"]) {
     const response = await fetch(`${baseUrl}${asset}`);
     assert.equal(response.headers.get("cache-control"), "no-cache");

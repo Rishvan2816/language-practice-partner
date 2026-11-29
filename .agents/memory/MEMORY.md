@@ -1,1 +1,2 @@
 - [Gemini model choice](gemini-model-choice.md) — keep the app on `gemini-3.5-flash-lite`, which the user confirmed works.
+- [Tagalog speech output](tagalog-speech-output.md) — prefer compatible voices already on the device; ask before connecting a TTS service that requires billing.

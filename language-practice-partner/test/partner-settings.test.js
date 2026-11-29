@@ -6,9 +6,11 @@ const {
   PARTNERS,
   SPEECH_LOCALES,
   SUPPORTED_LANGUAGES,
+  matchingVoices,
   migrateLegacyVoicePreference,
   normalizeVoicePreferences,
   setVoiceURIForLanguage,
+  voiceMatchesLocale,
   voiceURIForLanguage,
 } = require("../public/partner-settings");
 
@@ -20,6 +22,18 @@ test("practice languages and browser speech locales match the supported four", (
     Japanese: "ja-JP",
     Korean: "ko-KR",
   });
+});
+
+test("Tagalog voice selection accepts Filipino locale tags but excludes unrelated voices", () => {
+  const voices = [
+    { name: "Filipino", lang: "fil-PH" },
+    { name: "Tagalog", lang: "tl-PH" },
+    { name: "Korean", lang: "ko-KR" },
+  ];
+  assert.equal(voiceMatchesLocale("fil_PH", "fil-PH"), true);
+  assert.equal(voiceMatchesLocale("tl-PH", "fil-PH"), true);
+  assert.equal(voiceMatchesLocale("ko-KR", "fil-PH"), false);
+  assert.deepEqual(matchingVoices(voices, "fil-PH"), voices.slice(0, 2));
 });
 
 test("every partner has a distinct personality and voice delivery preset", () => {

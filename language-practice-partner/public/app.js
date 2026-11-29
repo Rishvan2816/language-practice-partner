@@ -60,13 +60,10 @@
   const speechStopButton = $("#speech-stop");
   const speechTranscript = $("#speech-transcript");
   const speechStatus = $("#speech-status");
-  const liveStartButton = $("#live-start");
-  const liveStopButton = $("#live-stop");
-  const liveStatus = $("#live-status");
-  const liveTranscript = $("#live-transcript");
   const starterButtons = [...document.querySelectorAll(".starter-prompt")];
   const avatarChoices = partnerSettings.PARTNERS;
   const voicePreferenceKey = "say-something-voice-preferences-v1";
+  const DEVICE_DEFAULT_VOICE = "__device_default__";
   const recognitionConstructor = window.SpeechRecognition || window.webkitSpeechRecognition;
   const speechSynthesisSupported =
     "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function";
@@ -87,30 +84,15 @@
   let speaking = false;
   let unsupportedActiveLanguage = "";
   let availableVoices = [];
+  let compatibleVoices = [];
   let speechPlayback = null;
-  let liveAudioSession = null;
-  let liveStarting = false;
-  let liveActive = false;
-  let liveRun = 0;
   let activeSpokenWord = null;
-  let liveTranscriptParts = { user: "", model: "" };
   let voicePreferences = loadVoicePreferences();
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const speechAnimation = window.SpeechAnimation.createSpeechAnimation({
     getImages: () => [...document.querySelectorAll("[data-partner-avatar]")],
     isReducedMotion: () => Boolean(reducedMotionQuery?.matches)
   });
-  liveAudioSession = window.LiveAudio.createLiveAudioSession({
-    onStatus: (message) => setLiveStatus(message),
-    onError: (message) => {
-      setLiveStatus(message, true);
-      if (liveAudioSession?.isActive()) void stopLiveConversation({ showStatus: false });
-    },
-    onTranscript: updateLiveTranscript,
-    onTurnComplete: saveLiveTurn,
-    onSpeaking: (value) => speechAnimation.setSpeaking(value)
-  });
-
   const getSettings = () => ({
     language: languageSelect.value,
     level: levelSelect.value,
@@ -256,23 +238,16 @@
       ? `${unsupportedActiveLanguage} · saved conversation`
       : `${getSettings().language} · ${levelSelect.options[levelSelect.selectedIndex].text}`;
     scenarioHint.textContent = scenarioHints[scenarioSelect.value] || "Choose a scene to get the conversation started.";
-    const liveBusy = liveStarting || liveActive;
-    languageSelect.disabled = Boolean(unsupportedActiveLanguage) || liveBusy;
-    levelSelect.disabled = liveBusy;
-    scenarioSelect.disabled = liveBusy;
-    avatarSelect.disabled = liveBusy;
-    input.disabled = Boolean(unsupportedActiveLanguage) || liveBusy;
-    input.placeholder = liveBusy
-      ? "Stop live conversation to return to text…"
-      : unsupportedActiveLanguage
-        ? "Start a new conversation to practice…"
-        : `Write a message in ${getSettings().language}…`;
+    languageSelect.disabled = Boolean(unsupportedActiveLanguage);
+    input.disabled = Boolean(unsupportedActiveLanguage);
+    input.placeholder = unsupportedActiveLanguage
+      ? "Start a new conversation to practice…"
+      : `Write a message in ${getSettings().language}…`;
     historicLanguageWarning.hidden = !unsupportedActiveLanguage;
     historicLanguageWarning.textContent = unsupportedActiveLanguage
       ? `This saved conversation is in ${unsupportedActiveLanguage}, which is no longer supported. Its messages remain readable. Start a new conversation to practice Tagalog, English, Japanese, or Korean.`
       : "";
     saveState();
-    refreshLiveControls();
   }
 
   function showAlert(message) {
@@ -297,21 +272,18 @@
   function refreshAvailability() {
     sendButton.disabled =
       Boolean(unsupportedActiveLanguage) ||
-      liveStarting ||
-      liveActive ||
       busy ||
       !input.value.trim() ||
       !statusChecked ||
       !apiReady ||
       !navigator.onLine;
-    $("#new-session").disabled = busy || liveStarting || liveActive;
-    $("#new-conversation").disabled = busy || liveStarting || liveActive;
+    $("#new-session").disabled = busy;
+    $("#new-conversation").disabled = busy;
     starterButtons.forEach((button) => {
       button.disabled =
-        Boolean(unsupportedActiveLanguage) || liveStarting || liveActive || busy || !apiReady || !navigator.onLine;
+        Boolean(unsupportedActiveLanguage) || busy || !apiReady || !navigator.onLine;
     });
     refreshSpeechControls();
-    refreshLiveControls();
   }
 
   function loadVoicePreferences() {
@@ -342,48 +314,6 @@
     if (!speechStatus) return;
     speechStatus.textContent = message;
     speechStatus.classList.toggle("error", isError);
-  }
-
-  function setLiveStatus(message, isError = false) {
-    if (!liveStatus) return;
-    liveStatus.textContent = message;
-    liveStatus.classList.toggle("error", isError);
-  }
-
-  function updateLiveTranscript({ role, text }) {
-    if (!liveTranscript || !["user", "model"].includes(role)) return;
-    liveTranscriptParts[role] = text || "";
-    const partnerLabel = avatarChoices[voicePreferences.avatar]?.label || "Partner";
-    liveTranscript.textContent = [
-      liveTranscriptParts.user ? `You: ${liveTranscriptParts.user}` : "",
-      liveTranscriptParts.model ? `${partnerLabel}: ${liveTranscriptParts.model}` : ""
-    ].filter(Boolean).join("\n");
-  }
-
-  function saveLiveTurn({ userText, partnerText }) {
-    if (userText) {
-      messages.push({ role: "user", text: userText });
-      addMessage("user", userText);
-    }
-    if (partnerText) {
-      messages.push({ role: "model", text: partnerText });
-      addMessage("model", partnerText);
-    }
-    if (userText || partnerText) saveState();
-    liveTranscriptParts = { user: "", model: "" };
-  }
-
-  function refreshLiveControls() {
-    const liveBusy = liveStarting || liveActive;
-    const unavailable = Boolean(unsupportedActiveLanguage) || busy || !apiReady || !navigator.onLine;
-    if (liveStartButton) liveStartButton.disabled = unavailable || liveBusy;
-    if (liveStopButton) liveStopButton.disabled = !liveBusy;
-    if (voiceSelect) voiceSelect.disabled = liveBusy || !speechSynthesisSupported || availableVoices.length === 0;
-    if (previewPartnerButton) previewPartnerButton.disabled = liveBusy || !speechSynthesisSupported;
-    if (avatarSelect) avatarSelect.disabled = liveBusy;
-    if (languageSelect) languageSelect.disabled = Boolean(unsupportedActiveLanguage) || liveBusy;
-    if (levelSelect) levelSelect.disabled = liveBusy;
-    if (scenarioSelect) scenarioSelect.disabled = liveBusy;
   }
 
   function clearSpokenWordHighlight() {
@@ -461,22 +391,21 @@
   }
 
   function refreshSpeechControls() {
-    const liveBusy = liveStarting || liveActive;
     if (speechStartButton) {
-      speechStartButton.disabled = liveBusy || busy || !recognitionConstructor || listening;
+      speechStartButton.disabled = busy || !recognitionConstructor || listening;
     }
-    if (speechStopButton) speechStopButton.disabled = liveBusy || !listening;
+    if (speechStopButton) speechStopButton.disabled = !listening;
     if (voiceSelect) {
-      voiceSelect.disabled = liveBusy || !speechSynthesisSupported || availableVoices.length === 0;
+      voiceSelect.disabled = !speechSynthesisSupported || compatibleVoices.length === 0;
     }
-    if (previewPartnerButton) previewPartnerButton.disabled = liveBusy || !speechSynthesisSupported;
+    if (previewPartnerButton) previewPartnerButton.disabled = !speechSynthesisSupported;
     if (speakLatestButton) {
       speakLatestButton.disabled =
-        liveBusy || !speechSynthesisSupported || !messages.some((item) => item.role === "model");
+        !speechSynthesisSupported || !messages.some((item) => item.role === "model");
     }
-    if (stopSpeakingButton) stopSpeakingButton.disabled = liveBusy || !speaking;
+    if (stopSpeakingButton) stopSpeakingButton.disabled = !speaking;
     messageList.querySelectorAll("[data-speak-text]").forEach((button) => {
-      button.disabled = liveBusy || !speechSynthesisSupported;
+      button.disabled = !speechSynthesisSupported;
     });
   }
 
@@ -497,9 +426,16 @@
       voicePreferences,
       languageSelect.value
     );
-    return availableVoices.find(
+    if (selectedVoiceURI === DEVICE_DEFAULT_VOICE) return undefined;
+    const savedVoice = availableVoices.find(
       (voice, index) => deviceVoiceKey(voice, index) === selectedVoiceURI
     );
+    if (savedVoice && partnerSettings.voiceMatchesLocale(savedVoice.lang, speechLocale())) {
+      return savedVoice;
+    }
+    return compatibleVoices.find(
+      (voice) => voice.lang.toLowerCase() === speechLocale().toLowerCase()
+    ) || compatibleVoices[0];
   }
 
   function populateVoiceSelect() {
@@ -507,36 +443,59 @@
     availableVoices = speechSynthesisSupported
       ? window.speechSynthesis.getVoices()
       : [];
-    const previousChoice = partnerSettings.voiceURIForLanguage(
+    compatibleVoices = partnerSettings.matchingVoices(availableVoices, speechLocale());
+    let previousChoice = partnerSettings.voiceURIForLanguage(
       voicePreferences,
       languageSelect.value
     );
+    const savedVoice = availableVoices.find(
+      (voice, index) => deviceVoiceKey(voice, index) === previousChoice
+    );
+    const savedVoiceMatches = savedVoice
+      && partnerSettings.voiceMatchesLocale(savedVoice.lang, speechLocale());
+    let selectedVoice = savedVoiceMatches ? savedVoice : null;
+    if (!selectedVoice && previousChoice !== DEVICE_DEFAULT_VOICE) {
+      selectedVoice = compatibleVoices.find(
+        (voice) => voice.lang.toLowerCase() === speechLocale().toLowerCase()
+      ) || compatibleVoices[0] || null;
+    }
     voiceSelect.replaceChildren();
 
     const defaultOption = document.createElement("option");
-    defaultOption.value = "";
+    defaultOption.value = DEVICE_DEFAULT_VOICE;
     defaultOption.textContent = !speechSynthesisSupported
       ? "Speech not available"
-      : availableVoices.length
+      : compatibleVoices.length
         ? "Device default"
-        : "No device voices available";
+        : `No ${getSettings().language} voice installed`;
     voiceSelect.append(defaultOption);
 
-    for (const [index, voice] of availableVoices.entries()) {
+    for (const voice of compatibleVoices) {
+      const index = availableVoices.indexOf(voice);
       const option = document.createElement("option");
       option.value = deviceVoiceKey(voice, index);
       option.textContent = `${voice.name} · ${voice.lang}`;
       voiceSelect.append(option);
     }
 
-    const hasSavedVoice = Boolean(findSelectedVoice());
-    voiceSelect.value = hasSavedVoice ? previousChoice : "";
+    if (selectedVoice) {
+      const selectedIndex = availableVoices.indexOf(selectedVoice);
+      previousChoice = deviceVoiceKey(selectedVoice, selectedIndex);
+      partnerSettings.setVoiceURIForLanguage(voicePreferences, languageSelect.value, previousChoice);
+      voiceSelect.value = previousChoice;
+    } else {
+      const useExplicitDefault = previousChoice === DEVICE_DEFAULT_VOICE;
+      previousChoice = useExplicitDefault ? DEVICE_DEFAULT_VOICE : "";
+      partnerSettings.setVoiceURIForLanguage(voicePreferences, languageSelect.value, previousChoice);
+      voiceSelect.value = DEVICE_DEFAULT_VOICE;
+    }
+    saveVoicePreferences();
     if (!speechSynthesisSupported) {
       voiceSelect.title = "Spoken replies are not available in this browser. You can still read every reply.";
-    } else if (!availableVoices.length) {
-      voiceSelect.title = "This device has not provided any speech voices.";
+    } else if (!compatibleVoices.length) {
+      voiceSelect.title = `No voice for ${getSettings().language} is installed. The browser default may sound different.`;
     } else {
-      voiceSelect.title = "Choose a voice available on this device.";
+      voiceSelect.title = `Only voices for ${getSettings().language} are shown.`;
     }
     refreshSpeechControls();
   }
@@ -591,6 +550,8 @@
       if (speechStartButton) speechStartButton.hidden = true;
       if (speechStopButton) speechStopButton.hidden = true;
       setSpeechStatus("Speech input is not available in this browser. Type your message below instead.");
+    } else if (getSettings().language === "Tagalog" && !compatibleVoices.length) {
+      setSpeechStatus("Voice controls are ready, but this device has no Filipino/Tagalog voice. The browser default may sound different.");
     } else {
       setSpeechStatus("Voice controls are ready. Choose Start listening whenever you want to speak.");
     }
@@ -679,6 +640,37 @@
     if (speechTranscript) speechTranscript.textContent = text;
   }
 
+  function finishVoiceCapture(run) {
+    if (run !== recognitionRun) return;
+    const transcript = recognitionFinalText.trim();
+    const baseText = recognitionBaseText.trim();
+    const failed = recognitionFailed;
+    const wasStopping = recognitionStopping;
+    recognition = null;
+    listening = false;
+    recognitionStopping = false;
+    recognitionFailed = false;
+    recognitionFinalText = "";
+    recognitionBaseText = "";
+    refreshSpeechControls();
+
+    if (failed) return;
+    if (!transcript) {
+      updateTranscriptDisplay("");
+      setSpeechStatus(wasStopping
+        ? "No speech was recognized. Try again or type your message."
+        : "No speech was detected. Try again or type your message instead.", true);
+      return;
+    }
+
+    const message = [baseText, transcript].filter(Boolean).join(" ");
+    input.value = message;
+    resizeInput();
+    updateTranscriptDisplay(transcript);
+    setSpeechStatus("Sending your voice message…");
+    void sendMessage(message, { speakReply: true });
+  }
+
   function startVoiceCapture() {
     if (!recognitionConstructor) {
       setSpeechStatus("Speech input is not available in this browser. Type your message below instead.", true);
@@ -697,7 +689,7 @@
     try {
       recognition = new recognitionConstructor();
       recognition.lang = speechLocale();
-      recognition.continuous = false;
+      recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
@@ -705,7 +697,7 @@
         if (run !== recognitionRun) return;
         listening = true;
         refreshSpeechControls();
-        setSpeechStatus("Listening. Speak now, then choose Stop speaking when you are done.");
+        setSpeechStatus("Listening. Speak naturally, then choose Stop & send when you are done.");
       };
       recognition.onresult = (event) => {
         if (run !== recognitionRun) return;
@@ -726,7 +718,7 @@
         resizeInput();
         updateTranscriptDisplay(recognizedText || "Listening…");
         if (recognitionFinalText) {
-          setSpeechStatus("Words recognized. Review or edit the message below, then choose Send.");
+          setSpeechStatus("Words recognized. Continue speaking or choose Stop & send.");
         }
       };
       recognition.onerror = (event) => {
@@ -744,26 +736,13 @@
       };
       recognition.onend = () => {
         if (run !== recognitionRun) return;
-        listening = false;
-        refreshSpeechControls();
-        if (recognitionStopping) {
-          if (recognitionFinalText) {
-            setSpeechStatus("Words recognized. Review or edit the message below, then choose Send.");
-          } else {
-            updateTranscriptDisplay("");
-            setSpeechStatus("Microphone stopped. You can try again or type your message.");
-          }
-        } else if (!recognitionFailed && recognitionFinalText) {
-          setSpeechStatus("Words recognized. Review or edit the message below, then choose Send.");
-        } else if (!recognitionFailed) {
-          updateTranscriptDisplay("");
-          setSpeechStatus("No speech was detected. Try again or type your message instead.", true);
-        }
+        finishVoiceCapture(run);
       };
       recognition.start();
       listening = true;
       refreshSpeechControls();
     } catch (error) {
+      recognition = null;
       listening = false;
       updateTranscriptDisplay(recognitionFinalText);
       refreshSpeechControls();
@@ -781,86 +760,7 @@
     try {
       recognition.stop();
     } catch {
-      listening = false;
-      updateTranscriptDisplay(recognitionFinalText);
-      refreshSpeechControls();
-      setSpeechStatus("Microphone stopped. You can try again or type your message.");
-    }
-  }
-
-  async function startLiveConversation() {
-    if (liveStarting || liveActive || busy) return;
-    if (unsupportedActiveLanguage) {
-      setLiveStatus("This saved conversation uses an older language. Start a new conversation to use live voice.", true);
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setLiveStatus("Live microphone access is not available here. Use text chat or push-to-talk instead.", true);
-      return;
-    }
-
-    stopVoiceForConversationChange();
-    const run = ++liveRun;
-    liveStarting = true;
-    liveTranscriptParts = { user: "", model: "" };
-    liveTranscript.textContent = "";
-    updateSettingsDisplay();
-    refreshAvailability();
-    setLiveStatus("Preparing a short-lived Gemini Live session…");
-
-    try {
-      const response = await fetch("/api/live-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          ...getSettings(),
-          partner: voicePreferences.avatar
-        })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (run !== liveRun) return;
-      if (!response.ok) {
-        throw new Error(result.error || "Could not prepare live voice. Check the API key and Live API access.");
-      }
-
-      await liveAudioSession.start({
-        token: result.token,
-        model: result.model,
-        config: result.config,
-        history: messages.slice(-12).map(({ role, text }) => ({ role, text }))
-      });
-      if (run !== liveRun) {
-        await liveAudioSession.stop({ notify: false });
-        return;
-      }
-      liveActive = liveAudioSession.isActive();
-      if (!liveActive) {
-        throw new Error("The microphone session did not start. Try again or use text chat.");
-      }
-      setLiveStatus("Connecting. Your microphone will stream to Google during this session.");
-    } catch (error) {
-      if (run === liveRun) setLiveStatus(error.message || "Live voice could not start. Try again or use text chat.", true);
-    } finally {
-      if (run === liveRun) {
-        liveStarting = false;
-        updateSettingsDisplay();
-        refreshAvailability();
-      }
-    }
-  }
-
-  async function stopLiveConversation({ showStatus = true } = {}) {
-    const wasBusy = liveStarting || liveActive;
-    liveRun++;
-    liveStarting = false;
-    liveActive = false;
-    speechAnimation.stop();
-    updateSettingsDisplay();
-    refreshAvailability();
-    if (liveAudioSession?.isActive()) {
-      await liveAudioSession.stop({ notify: showStatus });
-    } else if (showStatus && wasBusy) {
-      setLiveStatus("Live conversation stopped. You can continue by text or start another session.");
+      finishVoiceCapture(recognitionRun);
     }
   }
 
@@ -878,9 +778,6 @@
     listening = false;
     updateTranscriptDisplay("");
     stopSpeechPlayback(false);
-    if (liveAudioSession?.isActive() || liveStarting || liveActive) {
-      void stopLiveConversation({ showStatus: false });
-    }
     refreshSpeechControls();
   }
 
@@ -1044,9 +941,9 @@
     refreshAvailability();
   }
 
-  async function sendMessage(rawText) {
+  async function sendMessage(rawText, { speakReply = false } = {}) {
     const text = rawText.trim();
-    if (!text || busy || liveStarting || liveActive) return;
+    if (!text || busy) return;
     if (unsupportedActiveLanguage) {
       showAlert("This saved conversation uses a language that is no longer supported. Start a new conversation to keep practicing.");
       return;
@@ -1102,6 +999,10 @@
       messages.push(reply);
       addMessage("model", reply.text, reply);
       saveState();
+      if (speakReply) {
+        const replyBubble = [...messageList.querySelectorAll(".message.model .message-bubble")].at(-1);
+        speakText(reply.text, "reply", voicePreferences.avatar, replyBubble);
+      }
     } catch (error) {
       $("#typing-indicator")?.remove();
       const detail = error instanceof TypeError
@@ -1220,8 +1121,6 @@
     saveVoicePreferences();
   });
   previewPartnerButton.addEventListener("click", previewPartnerVoice);
-  liveStartButton.addEventListener("click", startLiveConversation);
-  liveStopButton.addEventListener("click", () => void stopLiveConversation());
   speechStartButton.addEventListener("click", startVoiceCapture);
   speechStopButton.addEventListener("click", stopVoiceCapture);
   speakLatestButton.addEventListener("click", speakLatestReply);
@@ -1255,7 +1154,6 @@
     checkStatus();
   });
   window.addEventListener("offline", () => {
-    if (liveStarting || liveActive) void stopLiveConversation({ showStatus: false });
     apiReady = false;
     statusChecked = true;
     setConnection("error", "Offline");
@@ -1266,7 +1164,6 @@
     if (document.hidden) {
       if (listening) stopVoiceCapture();
       if (speaking) stopSpeechPlayback();
-      if (liveStarting || liveActive) void stopLiveConversation();
     }
   });
   window.addEventListener("pagehide", stopVoiceForConversationChange);

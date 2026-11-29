@@ -20,7 +20,6 @@
       label: "Sunny",
       src: "/avatars/sunny.svg",
       speakingSrc: "/avatars/sunny-speaking.svg",
-      liveVoice: "Puck",
       persona:
         "Sunny is warmly upbeat and celebrates small wins, using friendly encouragement without being overly enthusiastic.",
       rate: 1.02,
@@ -30,7 +29,6 @@
       label: "Moss",
       src: "/avatars/moss.svg",
       speakingSrc: "/avatars/moss-speaking.svg",
-      liveVoice: "Sulafat",
       persona:
         "Moss is thoughtful and unhurried, responding with gentle curiosity and calm, grounded language.",
       rate: 0.9,
@@ -40,7 +38,6 @@
       label: "Coco",
       src: "/avatars/coco.svg",
       speakingSrc: "/avatars/coco-speaking.svg",
-      liveVoice: "Fenrir",
       persona:
         "Coco is curious and playful, adding light wit when it fits and asking lively, genuine questions.",
       rate: 1.08,
@@ -50,7 +47,6 @@
       label: "Sky",
       src: "/avatars/sky.svg",
       speakingSrc: "/avatars/sky-speaking.svg",
-      liveVoice: "Aoede",
       persona:
         "Sky is calm and imaginative, making gentle observations and leaving room for reflective answers.",
       rate: 0.96,
@@ -88,6 +84,25 @@
     return preferences.voicesByLanguage[language] || "";
   }
 
+  function voiceMatchesLocale(voiceLocale, targetLocale) {
+    const voiceLanguage = typeof voiceLocale === "string"
+      ? voiceLocale.toLowerCase().replace(/_/g, "-").split("-")[0]
+      : "";
+    const targetLanguage = typeof targetLocale === "string"
+      ? targetLocale.toLowerCase().replace(/_/g, "-").split("-")[0]
+      : "";
+    if (!voiceLanguage || !targetLanguage) return false;
+    return targetLanguage === "fil"
+      ? voiceLanguage === "fil" || voiceLanguage === "tl"
+      : voiceLanguage === targetLanguage;
+  }
+
+  function matchingVoices(voices, targetLocale) {
+    return Array.isArray(voices)
+      ? voices.filter((voice) => voiceMatchesLocale(voice?.lang, targetLocale))
+      : [];
+  }
+
   function setVoiceURIForLanguage(preferences, language, voiceURI) {
     if (!SUPPORTED_LANGUAGES.includes(language)) return;
     if (typeof voiceURI === "string" && voiceURI) {
@@ -101,9 +116,11 @@
     PARTNERS,
     SPEECH_LOCALES,
     SUPPORTED_LANGUAGES,
+    matchingVoices,
     migrateLegacyVoicePreference,
     normalizeVoicePreferences,
     setVoiceURIForLanguage,
+    voiceMatchesLocale,
     voiceURIForLanguage,
   };
 });

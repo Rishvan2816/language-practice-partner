@@ -8,13 +8,12 @@
   <title>Say Something — Language Practice Partner</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=11">
+  <link rel="stylesheet" href="/styles.css?v=12">
   <script src="/conversation-store.js" defer></script>
   <script src="/partner-settings.js" defer></script>
   <script src="/speech-animation.js" defer></script>
   <script src="/speech-playback.js" defer></script>
-  <script src="/live-audio.js" defer></script>
-  <script src="/app.js?v=11" defer></script>
+  <script src="/app.js?v=12" defer></script>
 </head>
 <body>
   <main class="app-shell">
@@ -137,7 +136,7 @@
               <div class="voice-row">
                 <div class="select-wrap voice-select-wrap">
                   <select id="voice-select" name="voice">
-                    <option value="default">Default voice</option>
+                    <option value="__device_default__">Device default</option>
                   </select>
                 </div>
                 <button class="voice-button voice-button-soft" id="speak-latest" type="button">Speak latest reply</button>
@@ -146,19 +145,10 @@
             </div>
             <div class="speech-actions" aria-label="Speak a message">
               <button class="voice-button voice-button-start" id="speech-start" type="button">Start listening</button>
-              <button class="voice-button voice-button-soft" id="speech-stop" type="button">Stop listening</button>
+              <button class="voice-button voice-button-soft" id="speech-stop" type="button">Stop &amp; send</button>
             </div>
           </div>
-          <p class="speech-privacy">Your browser handles speech recognition. Microphone access starts only after you press “Start listening,” and this app does not save raw microphone audio. Review or edit recognized words in the message box before sending.</p>
-          <div class="live-voice-panel" aria-label="Real-time voice practice">
-            <div class="live-voice-actions">
-              <button class="voice-button voice-button-start" id="live-start" type="button">Start live conversation</button>
-              <button class="voice-button voice-button-stop" id="live-stop" type="button" disabled>Stop live conversation</button>
-            </div>
-            <p class="live-voice-privacy">Live mode streams microphone audio to Google while active so your partner can respond and coach pronunciation. This app does not save raw audio. Google's free tier may use submitted content to improve its products; free-tier limits apply, and paid-tier usage can be billed. Start only when you are ready, and stop at any time.</p>
-            <p class="live-voice-status" id="live-status" role="status" aria-live="polite">Live voice is optional. Text chat and push-to-talk remain available.</p>
-            <p class="live-voice-transcript" id="live-transcript" aria-live="polite"></p>
-          </div>
+          <p class="speech-privacy">Speech recognition starts only after you press “Start listening.” Choose “Stop &amp; send” when finished; this app saves the recognized text, not microphone audio. Your browser’s speech service may process the audio. Tagalog voices depend on what your device provides.</p>
           <p class="speech-status" id="speech-status" role="status" aria-live="polite">Voice tools may not be available in this browser. You can always type and send a message.</p>
           <p class="speech-transcript" id="speech-transcript" aria-live="polite"></p>
         </section>

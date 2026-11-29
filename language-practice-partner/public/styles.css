@@ -81,7 +81,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .scenario-hint { min-height: 34px; margin: -11px 0 0; padding-left: 10px; border-left: 2px solid var(--gold); color: var(--muted); font-size: 11px; line-height: 1.5; }
 .session-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 28px; padding: 13px 12px; border-radius: 13px; background: var(--mint); color: #315b4a; font-size: 11px; line-height: 1.5; }
 .session-note svg { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 1px; }
-.conversation { position: relative; display: flex; min-height: min(750px, calc(100dvh - 145px)); flex-direction: column; overflow: hidden; }
+.conversation { position: relative; display: flex; height: min(750px, calc(100dvh - 145px)); min-height: 540px; flex-direction: column; overflow: hidden; }
 .conversation-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 21px 25px; border-bottom: 1px solid var(--line); }
 .partner { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .partner-avatar-stage { display: block; flex: 0 0 auto; width: 48px; height: 48px; overflow: hidden; border: 1px solid rgba(32,53,50,.08); border-radius: 16px; background: #f8e7c2; transform-origin: center bottom; }
@@ -115,19 +115,12 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .speech-status { padding: 8px 10px; border-left: 3px solid var(--gold); border-radius: 0 8px 8px 0; background: #fbf4df; color: #635634; }
 .speech-status.error { border-left-color: var(--coral); background: #fff2ec; color: #914d3c; }
 .speech-transcript { color: var(--forest-dark); overflow-wrap: anywhere; }
-.live-voice-panel { display: grid; grid-column: 1 / -1; gap: 8px; padding: 11px; border: 1px solid #d8e2d6; border-radius: 12px; background: #f3f7f0; }
-.live-voice-actions { display: flex; flex-wrap: wrap; gap: 7px; }
-.live-voice-privacy, .live-voice-status, .live-voice-transcript { margin: 0; font-size: 11px; line-height: 1.5; }
-.live-voice-privacy { color: #66736a; }
-.live-voice-status { color: #375c4e; }
-.live-voice-status.error { color: #914d3c; }
-.live-voice-transcript { min-height: 0; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
 .voice-tools button:focus-visible, .voice-tools select:focus-visible { outline: 3px solid rgba(230,117,93,.55); outline-offset: 3px; }
 .note-speak-button { flex: 0 0 auto; padding: 5px 8px; border: 1px solid rgba(49,88,70,.22); border-radius: 7px; background: rgba(255,255,255,.72); color: #36574b; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
 .note-speak-button:hover:not(:disabled) { border-color: #91b39b; background: #fff; }
 .note-speak-button:disabled { cursor: not-allowed; opacity: .52; }
 .note-speak-button:focus-visible { outline: 3px solid rgba(230,117,93,.55); outline-offset: 2px; }
-.message-list { display: flex; flex: 1 1 auto; flex-direction: column; gap: 22px; overflow-y: auto; padding: 27px clamp(18px, 5vw, 66px) 24px; scroll-behavior: smooth; }
+.message-list { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 22px; overflow-y: auto; overscroll-behavior: contain; padding: 27px clamp(18px, 5vw, 66px) 24px; scroll-behavior: smooth; }
 .welcome-card { max-width: 470px; margin: auto; padding: 19px 20px; border: 1px dashed #c8d8ca; border-radius: 17px; background: #f4f8f0; text-align: center; }
 .welcome-symbol { display: grid; place-items: center; width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 50%; background: #e4eddf; color: var(--forest); }
 .welcome-symbol svg { width: 21px; height: 21px; }
@@ -180,7 +173,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .app-shell { padding: 20px 20px 25px; }
   .workspace { grid-template-columns: 225px minmax(0, 1fr); gap: 15px; }
   .settings-panel { padding: 21px 16px; }
-  .conversation { min-height: calc(100dvh - 125px); }
+  .conversation { height: max(540px, calc(100dvh - 125px)); }
   .message-list { padding-inline: 19px; }
   .voice-row { flex-wrap: wrap; }
   .voice-select-wrap { flex: 1 1 100%; }
@@ -214,7 +207,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .scenario-field { grid-column: 1 / -1; }
   .scenario-hint { display: none; }
   .session-note { display: none; }
-  .conversation { min-height: max(540px, calc(100dvh - 180px)); border-radius: 18px; }
+  .conversation { height: max(540px, calc(100dvh - 180px)); border-radius: 18px; }
   .conversation-head { padding: 14px 15px; }
   .partner-avatar-stage { width: 40px; height: 40px; border-radius: 13px; }
   .partner-avatar { width: 40px; height: 40px; border-radius: 13px; }
@@ -225,9 +218,6 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .voice-button { min-height: 44px; flex: 1 1 auto; padding-inline: 9px; }
   .speech-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .speech-privacy, .speech-status, .speech-transcript { font-size: 11px; }
-  .live-voice-actions { display: grid; grid-template-columns: 1fr 1fr; }
-  .live-voice-actions .voice-button { min-width: 0; }
-  .live-voice-privacy, .live-voice-status, .live-voice-transcript { font-size: 11px; }
   .message-list { gap: 17px; padding: 20px 13px; }
   .message-content { max-width: 84%; }
   .welcome-card { padding: 16px 13px; }

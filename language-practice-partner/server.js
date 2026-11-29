@@ -325,7 +325,10 @@ function createServer({
 
       const extension = path.extname(filePath).toLowerCase();
       response.writeHead(200, {
-        "Cache-Control": extension === ".html" ? "no-cache" : "public, max-age=3600",
+        "Cache-Control":
+          [".html", ".js", ".css"].includes(extension)
+            ? "no-cache"
+            : "public, max-age=3600",
         "Content-Length": stats.size,
         "Content-Type": MIME_TYPES[extension] || "application/octet-stream",
       });

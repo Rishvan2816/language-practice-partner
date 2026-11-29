@@ -68,7 +68,26 @@
   const partnerContext = $("#partner-context");
   const historyList = $("#history-list");
   const historyEmpty = $("#history-empty");
+  const avatarSelect = $("#avatar-select");
+  const partnerPortrait = $("#partner-portrait");
+  const voiceSelect = $("#voice-select");
+  const speakLatestButton = $("#speak-latest");
+  const stopSpeakingButton = $("#stop-speaking");
+  const speechStartButton = $("#speech-start");
+  const speechStopButton = $("#speech-stop");
+  const speechTranscript = $("#speech-transcript");
+  const speechStatus = $("#speech-status");
   const starterButtons = [...document.querySelectorAll(".starter-prompt")];
+  const avatarChoices = {
+    sunny: { label: "Sunny", src: "/avatars/sunny.svg" },
+    moss: { label: "Moss", src: "/avatars/moss.svg" },
+    coco: { label: "Coco", src: "/avatars/coco.svg" },
+    sky: { label: "Sky", src: "/avatars/sky.svg" }
+  };
+  const voicePreferenceKey = "say-something-voice-preferences-v1";
+  const recognitionConstructor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const speechSynthesisSupported =
+    "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function";
   let conversations = [];
   let activeConversationId = "";
   let messages = [];
@@ -76,6 +95,17 @@
   let deferredInstallPrompt = null;
   let apiReady = false;
   let statusChecked = false;
+  let recognition = null;
+  let recognitionRun = 0;
+  let recognitionStopping = false;
+  let recognitionFailed = false;
+  let recognitionFinalText = "";
+  let recognitionBaseText = "";
+  let listening = false;
+  let speaking = false;
+  let speechRun = 0;
+  let availableVoices = [];
+  let voicePreferences = loadVoicePreferences();
 
   const getSettings = () => ({
     language: languageSelect.value,
@@ -229,6 +259,368 @@
     starterButtons.forEach((button) => {
       button.disabled = busy || !apiReady || !navigator.onLine;
     });
+    refreshSpeechControls();
+  }
+
+  function loadVoicePreferences() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(voicePreferenceKey) || "null");
+      return {
+        avatar: avatarChoices[saved?.avatar] ? saved.avatar : "sunny",
+        voiceURI: typeof saved?.voiceURI === "string" ? saved.voiceURI : ""
+      };
+    } catch {
+      return { avatar: "sunny", voiceURI: "" };
+    }
+  }
+
+  function saveVoicePreferences() {
+    try {
+      localStorage.setItem(voicePreferenceKey, JSON.stringify(voicePreferences));
+    } catch {
+      setSpeechStatus("Your choices will work for now, but this browser couldn’t save them on this device.", true);
+    }
+  }
+
+  function setSpeechStatus(message, isError = false) {
+    if (!speechStatus) return;
+    speechStatus.textContent = message;
+    speechStatus.classList.toggle("error", isError);
+  }
+
+  function speechLocale() {
+    const locales = {
+      English: "en-US",
+      Spanish: "es-ES",
+      French: "fr-FR",
+      Italian: "it-IT",
+      German: "de-DE",
+      Japanese: "ja-JP",
+      Korean: "ko-KR",
+      Filipino: "fil-PH"
+    };
+    return locales[getSettings().language] || "en-US";
+  }
+
+  function renderPartnerAvatar() {
+    const choice = avatarChoices[voicePreferences.avatar] || avatarChoices.sunny;
+    if (partnerPortrait) {
+      partnerPortrait.src = choice.src;
+      partnerPortrait.alt = `${choice.label}, your practice partner`;
+    }
+    if (avatarSelect) avatarSelect.value = voicePreferences.avatar;
+  }
+
+  function refreshSpeechControls() {
+    if (speechStartButton) {
+      speechStartButton.disabled = busy || !recognitionConstructor || listening;
+    }
+    if (speechStopButton) speechStopButton.disabled = !listening;
+    if (voiceSelect) {
+      voiceSelect.disabled = !speechSynthesisSupported || availableVoices.length === 0;
+    }
+    if (speakLatestButton) {
+      speakLatestButton.disabled =
+        !speechSynthesisSupported || !messages.some((item) => item.role === "model");
+    }
+    if (stopSpeakingButton) stopSpeakingButton.disabled = !speaking;
+  }
+
+  function makePartnerPortrait() {
+    const image = document.createElement("img");
+    const choice = avatarChoices[voicePreferences.avatar] || avatarChoices.sunny;
+    image.src = choice.src;
+    image.alt = "";
+    return image;
+  }
+
+  function deviceVoiceKey(voice, index) {
+    return voice.voiceURI || `device-voice-${index}`;
+  }
+
+  function findSelectedVoice() {
+    return availableVoices.find(
+      (voice, index) => deviceVoiceKey(voice, index) === voicePreferences.voiceURI
+    );
+  }
+
+  function populateVoiceSelect() {
+    if (!voiceSelect) return;
+    availableVoices = speechSynthesisSupported
+      ? window.speechSynthesis.getVoices()
+      : [];
+    const previousChoice = voicePreferences.voiceURI;
+    voiceSelect.replaceChildren();
+
+    const defaultOption = document.createElement("option");
+    defaultOption.value = "";
+    defaultOption.textContent = !speechSynthesisSupported
+      ? "Speech not available"
+      : availableVoices.length
+        ? "Device default"
+        : "No device voices available";
+    voiceSelect.append(defaultOption);
+
+    for (const [index, voice] of availableVoices.entries()) {
+      const option = document.createElement("option");
+      option.value = deviceVoiceKey(voice, index);
+      option.textContent = `${voice.name} · ${voice.lang}`;
+      voiceSelect.append(option);
+    }
+
+    const hasSavedVoice = Boolean(findSelectedVoice());
+    voiceSelect.value = hasSavedVoice ? previousChoice : "";
+    if (availableVoices.length > 0 && !hasSavedVoice && previousChoice) {
+      voicePreferences.voiceURI = "";
+      saveVoicePreferences();
+    }
+    if (!speechSynthesisSupported) {
+      voiceSelect.title = "Spoken replies are not available in this browser. You can still read every reply.";
+    } else if (!availableVoices.length) {
+      voiceSelect.title = "This device has not provided any speech voices.";
+    } else {
+      voiceSelect.title = "Choose a voice available on this device.";
+    }
+    refreshSpeechControls();
+  }
+
+  function initializeVoiceControls() {
+    renderPartnerAvatar();
+    if (avatarSelect) avatarSelect.value = voicePreferences.avatar;
+    populateVoiceSelect();
+    if (!recognitionConstructor) {
+      if (speechStartButton) speechStartButton.hidden = true;
+      if (speechStopButton) speechStopButton.hidden = true;
+      setSpeechStatus("Speech input is not available in this browser. Type your message below instead.");
+    } else {
+      setSpeechStatus("Voice controls are ready. Choose Start listening whenever you want to speak.");
+    }
+
+    if (speechSynthesisSupported) {
+      window.speechSynthesis.addEventListener?.("voiceschanged", populateVoiceSelect);
+      window.speechSynthesis.onvoiceschanged = populateVoiceSelect;
+    } else if (speakLatestButton) {
+      speakLatestButton.disabled = true;
+      speakLatestButton.title = "Spoken replies are not available in this browser.";
+    }
+    refreshSpeechControls();
+  }
+
+  function stopSpeechPlayback(showStatus = true) {
+    speechRun++;
+    if (speechSynthesisSupported) window.speechSynthesis.cancel();
+    const wasSpeaking = speaking;
+    speaking = false;
+    refreshSpeechControls();
+    if (showStatus && wasSpeaking) setSpeechStatus("Playback stopped.");
+  }
+
+  function speakLatestReply() {
+    if (!speechSynthesisSupported) {
+      setSpeechStatus("Spoken replies are not available in this browser. You can read the partner’s message instead.", true);
+      return;
+    }
+    const latestReply = [...messages].reverse().find((item) => item.role === "model");
+    if (!latestReply) {
+      setSpeechStatus("Your partner has not replied yet.");
+      return;
+    }
+
+    stopSpeechPlayback(false);
+    const run = ++speechRun;
+    const utterance = new window.SpeechSynthesisUtterance(latestReply.text);
+    const chosenVoice = findSelectedVoice();
+    utterance.lang = chosenVoice?.lang || speechLocale();
+    if (chosenVoice) utterance.voice = chosenVoice;
+    utterance.onstart = () => {
+      if (run !== speechRun) return;
+      speaking = true;
+      refreshSpeechControls();
+      setSpeechStatus("Your partner is speaking. Choose Stop speaking to end playback.");
+    };
+    utterance.onend = () => {
+      if (run !== speechRun) return;
+      speaking = false;
+      refreshSpeechControls();
+      setSpeechStatus("Reply finished.");
+    };
+    utterance.onerror = (event) => {
+      if (run !== speechRun) return;
+      speaking = false;
+      refreshSpeechControls();
+      if (event.error === "canceled" || event.error === "interrupted") {
+        setSpeechStatus("Playback stopped.");
+      } else {
+        setSpeechStatus("The reply could not be played. Try another device voice or read the message instead.", true);
+      }
+    };
+    speaking = true;
+    refreshSpeechControls();
+    try {
+      window.speechSynthesis.speak(utterance);
+      setSpeechStatus("Starting spoken reply…");
+    } catch {
+      speaking = false;
+      refreshSpeechControls();
+      setSpeechStatus("The reply could not be played. Try another device voice or read the message instead.", true);
+    }
+  }
+
+  function recognitionErrorMessage(error) {
+    const messagesByError = {
+      "not-allowed": "Microphone access was blocked. Allow microphone access in your browser settings, or type your message instead.",
+      "service-not-allowed": "Your browser’s speech service is unavailable. Type your message instead.",
+      "audio-capture": "No microphone was found. Connect a microphone or type your message instead.",
+      "no-speech": "No speech was detected. Try speaking a little closer to the microphone or type your message.",
+      network: "The browser’s speech service could not connect. Check your connection or type your message instead.",
+      "language-not-supported": "Speech recognition is not available for this language in your browser. Type your message instead."
+    };
+    return messagesByError[error] || "Speech recognition stopped unexpectedly. Try again or type your message instead.";
+  }
+
+  function updateTranscriptDisplay(text) {
+    if (speechTranscript) speechTranscript.textContent = text;
+  }
+
+  function startVoiceCapture() {
+    if (!recognitionConstructor) {
+      setSpeechStatus("Speech input is not available in this browser. Type your message below instead.", true);
+      return;
+    }
+    if (busy || listening) return;
+    if (speaking) stopSpeechPlayback(false);
+    recognitionRun++;
+    const run = recognitionRun;
+    recognitionStopping = false;
+    recognitionFailed = false;
+    recognitionFinalText = "";
+    recognitionBaseText = input.value.trim();
+    updateTranscriptDisplay("Listening…");
+
+    try {
+      recognition = new recognitionConstructor();
+      recognition.lang = speechLocale();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        if (run !== recognitionRun) return;
+        listening = true;
+        refreshSpeechControls();
+        setSpeechStatus("Listening. Speak now, then choose Stop speaking when you are done.");
+      };
+      recognition.onresult = (event) => {
+        if (run !== recognitionRun) return;
+        let interimText = "";
+        for (let index = event.resultIndex; index < event.results.length; index++) {
+          const result = event.results[index];
+          const text = result[0]?.transcript?.trim();
+          if (!text) continue;
+          if (result.isFinal) {
+            recognitionFinalText = `${recognitionFinalText} ${text}`.trim();
+          } else {
+            interimText = `${interimText} ${text}`.trim();
+          }
+        }
+        const recognizedText = `${recognitionFinalText} ${interimText}`.trim();
+        const combinedText = [recognitionBaseText, recognizedText].filter(Boolean).join(" ");
+        input.value = combinedText;
+        resizeInput();
+        updateTranscriptDisplay(recognizedText || "Listening…");
+        if (recognitionFinalText) {
+          setSpeechStatus("Words recognized. Review or edit the message below, then choose Send.");
+        }
+      };
+      recognition.onerror = (event) => {
+        if (run !== recognitionRun || recognitionStopping && event.error === "aborted") return;
+        recognitionFailed = true;
+        listening = false;
+        updateTranscriptDisplay(recognitionFinalText);
+        refreshSpeechControls();
+        setSpeechStatus(recognitionErrorMessage(event.error), true);
+      };
+      recognition.onnomatch = () => {
+        if (run !== recognitionRun) return;
+        updateTranscriptDisplay(recognitionFinalText);
+        setSpeechStatus("No speech was recognized. Try again or type your message instead.", true);
+      };
+      recognition.onend = () => {
+        if (run !== recognitionRun) return;
+        listening = false;
+        refreshSpeechControls();
+        if (recognitionStopping) {
+          if (recognitionFinalText) {
+            setSpeechStatus("Words recognized. Review or edit the message below, then choose Send.");
+          } else {
+            updateTranscriptDisplay("");
+            setSpeechStatus("Microphone stopped. You can try again or type your message.");
+          }
+        } else if (!recognitionFailed && recognitionFinalText) {
+          setSpeechStatus("Words recognized. Review or edit the message below, then choose Send.");
+        } else if (!recognitionFailed) {
+          updateTranscriptDisplay("");
+          setSpeechStatus("No speech was detected. Try again or type your message instead.", true);
+        }
+      };
+      recognition.start();
+      listening = true;
+      refreshSpeechControls();
+    } catch (error) {
+      listening = false;
+      updateTranscriptDisplay(recognitionFinalText);
+      refreshSpeechControls();
+      if (error?.name === "NotAllowedError" || error?.name === "SecurityError") {
+        setSpeechStatus(recognitionErrorMessage("not-allowed"), true);
+      } else {
+        setSpeechStatus("The microphone could not start. Check your browser permissions or type your message instead.", true);
+      }
+    }
+  }
+
+  function stopVoiceCapture() {
+    if (!recognition || !listening) return;
+    recognitionStopping = true;
+    try {
+      recognition.stop();
+    } catch {
+      listening = false;
+      updateTranscriptDisplay(recognitionFinalText);
+      refreshSpeechControls();
+      setSpeechStatus("Microphone stopped. You can try again or type your message.");
+    }
+  }
+
+  function stopVoiceForConversationChange() {
+    if (listening && recognition) {
+      recognitionStopping = true;
+      try {
+        recognition.stop();
+      } catch {
+        // A browser may have already ended capture.
+      }
+    }
+    recognitionRun++;
+    recognition = null;
+    listening = false;
+    updateTranscriptDisplay("");
+    stopSpeechPlayback(false);
+    refreshSpeechControls();
+  }
+
+  function stopVoiceForSend() {
+    if (!recognition) return;
+    recognitionRun++;
+    recognitionStopping = true;
+    try {
+      recognition.stop();
+    } catch {
+      // Ignore a browser that already ended capture.
+    }
+    recognition = null;
+    listening = false;
+    refreshSpeechControls();
+    setSpeechStatus("Microphone stopped. Your message is ready to send.");
   }
 
   function iconFor(role) {
@@ -257,7 +649,7 @@
     const avatar = document.createElement("span");
     avatar.className = "message-avatar";
     avatar.setAttribute("aria-hidden", "true");
-    avatar.append(iconFor(role));
+    avatar.append(role === "model" ? makePartnerPortrait() : iconFor(role));
     const content = document.createElement("div");
     content.className = "message-content";
     const bubble = document.createElement("div");
@@ -293,6 +685,7 @@
     wrapper.append(avatar, content);
     messageList.append(wrapper);
     messageList.scrollTop = messageList.scrollHeight;
+    refreshSpeechControls();
     return wrapper;
   }
 
@@ -305,7 +698,7 @@
     const avatar = document.createElement("span");
     avatar.className = "message-avatar";
     avatar.setAttribute("aria-hidden", "true");
-    avatar.append(iconFor("model"));
+    avatar.append(makePartnerPortrait());
     const dots = document.createElement("span");
     dots.className = "typing";
     dots.setAttribute("aria-hidden", "true");
@@ -319,9 +712,11 @@
     messageList.replaceChildren();
     if (messages.length === 0) {
       messageList.append(welcomeCard);
+      refreshSpeechControls();
       return;
     }
     for (const item of messages) addMessage(item.role, item.text, item);
+    refreshSpeechControls();
   }
 
   async function checkStatus() {
@@ -364,6 +759,7 @@
   async function sendMessage(rawText) {
     const text = rawText.trim();
     if (!text || busy) return;
+    stopVoiceForSend();
     if (!navigator.onLine) {
       showAlert("You’re offline. Reconnect to the internet to send your message.");
       setConnection("error", "Offline");
@@ -435,6 +831,7 @@
       showAlert("Wait for your partner to finish replying before starting a new conversation.");
       return;
     }
+    stopVoiceForConversationChange();
     saveState();
     const conversation = ConversationStore.createConversation(
       getSettings(),
@@ -460,6 +857,7 @@
     const conversation = conversations.find((item) => item.id === conversationId);
     if (!conversation || conversation.id === activeConversationId) return;
 
+    stopVoiceForConversationChange();
     saveState();
     activeConversationId = conversation.id;
     messages = [...conversation.messages];
@@ -491,6 +889,21 @@
       if (!sendButton.disabled) sendMessage(input.value);
     }
   });
+  avatarSelect.addEventListener("change", () => {
+    if (!avatarChoices[avatarSelect.value]) return;
+    voicePreferences.avatar = avatarSelect.value;
+    saveVoicePreferences();
+    renderPartnerAvatar();
+    renderMessages();
+  });
+  voiceSelect.addEventListener("change", () => {
+    voicePreferences.voiceURI = voiceSelect.value;
+    saveVoicePreferences();
+  });
+  speechStartButton.addEventListener("click", startVoiceCapture);
+  speechStopButton.addEventListener("click", stopVoiceCapture);
+  speakLatestButton.addEventListener("click", speakLatestReply);
+  stopSpeakingButton.addEventListener("click", () => stopSpeechPlayback());
   [languageSelect, levelSelect, scenarioSelect].forEach((select) => {
     select.addEventListener("change", () => {
       updateSettingsDisplay();
@@ -520,6 +933,13 @@
     showAlert("You’re offline. The practice space still works, but sending messages needs an internet connection.");
     refreshAvailability();
   });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (listening) stopVoiceCapture();
+      if (speaking) stopSpeechPlayback();
+    }
+  });
+  window.addEventListener("pagehide", stopVoiceForConversationChange);
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     deferredInstallPrompt = event;
@@ -538,6 +958,7 @@
   });
 
   restoreState();
+  initializeVoiceControls();
   renderHistory();
   updateSettingsDisplay();
   renderMessages();

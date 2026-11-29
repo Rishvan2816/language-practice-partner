@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Moss, a small leafy companion">
+  <rect width="96" height="96" rx="28" fill="#DCE9C9"/>
+  <path d="M49 76c-1-16-2-30 1-47" fill="none" stroke="#567A54" stroke-width="5" stroke-linecap="round"/>
+  <path d="M48 56C25 58 19 43 25 29c14 0 27 8 23 27Zm2-10c-2-17 8-28 23-29 5 15-2 28-23 29Zm-1 25c-15 2-24-5-24-17 14-3 24 3 24 17Z" fill="#86A978" stroke="#567A54" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="43" cy="50" r="2" fill="#304A3A"/><circle cx="54" cy="50" r="2" fill="#304A3A"/>
+  <path d="M44 57c2 2 5 2 7 0" fill="none" stroke="#304A3A" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

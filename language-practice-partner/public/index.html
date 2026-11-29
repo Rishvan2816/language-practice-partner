@@ -8,9 +8,9 @@
   <title>Say Something — Language Practice Partner</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=6">
   <script src="/conversation-store.js" defer></script>
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=6" defer></script>
 </head>
 <body>
   <main class="app-shell">
@@ -105,9 +105,7 @@
       <section class="conversation" aria-label="Language conversation">
         <header class="conversation-head">
           <div class="partner">
-            <span class="partner-avatar" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none"><path d="M5 6.75A2.75 2.75 0 0 1 7.75 4h8.5A2.75 2.75 0 0 1 19 6.75v5.5A2.75 2.75 0 0 1 16.25 15h-4.3L7 18v-3h-.25A2.75 2.75 0 0 1 4 12.25v-5.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 8h8M8 11h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            </span>
+            <img class="partner-avatar" id="partner-portrait" src="/avatars/sunny.svg" alt="Sunny, your practice partner">
             <span><p class="partner-title">Your practice partner</p><p class="partner-subtitle" id="partner-context">Spanish · Finding my flow</p></span>
           </div>
           <button class="secondary-button" id="new-session" type="button" title="Start a separate conversation">
@@ -115,6 +113,40 @@
             New conversation
           </button>
         </header>
+        <section class="voice-tools" aria-label="Voice and partner settings">
+          <div class="partner-choice">
+            <label for="avatar-select">Choose your practice partner</label>
+            <div class="select-wrap">
+              <select id="avatar-select" name="avatar">
+                <option value="sunny">Sunny</option>
+                <option value="moss">Moss</option>
+                <option value="coco">Coco</option>
+                <option value="sky">Sky</option>
+              </select>
+            </div>
+          </div>
+          <div class="voice-controls">
+            <div class="voice-playback">
+              <label for="voice-select">Partner voice</label>
+              <div class="voice-row">
+                <div class="select-wrap voice-select-wrap">
+                  <select id="voice-select" name="voice">
+                    <option value="default">Default voice</option>
+                  </select>
+                </div>
+                <button class="voice-button voice-button-soft" id="speak-latest" type="button">Speak latest reply</button>
+                <button class="voice-button voice-button-stop" id="stop-speaking" type="button">Stop speaking</button>
+              </div>
+            </div>
+            <div class="speech-actions" aria-label="Speak a message">
+              <button class="voice-button voice-button-start" id="speech-start" type="button">Start listening</button>
+              <button class="voice-button voice-button-soft" id="speech-stop" type="button">Stop listening</button>
+            </div>
+          </div>
+          <p class="speech-privacy">Your browser handles speech recognition. Microphone access starts only after you press “Start listening,” and this app does not save raw microphone audio. Review or edit recognized words in the message box before sending.</p>
+          <p class="speech-status" id="speech-status" role="status" aria-live="polite">Voice tools may not be available in this browser. You can always type and send a message.</p>
+          <p class="speech-transcript" id="speech-transcript" aria-live="polite"></p>
+        </section>
         <div class="message-list" id="message-list" role="log" aria-live="polite" aria-relevant="additions text">
           <div class="welcome-card" id="welcome-card">
             <span class="welcome-symbol" aria-hidden="true">

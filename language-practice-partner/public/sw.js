@@ -1,16 +1,20 @@
 "use strict";
 
-const CACHE_NAME = "say-something-shell-v3";
+const CACHE_NAME = "say-something-shell-v6";
 const APP_SHELL = [
   "/",
   "/index.html",
-  "/styles.css",
+  "/styles.css?v=6",
   "/conversation-store.js",
-  "/app.js",
+  "/app.js?v=6",
   "/manifest.webmanifest",
   "/icon.svg",
   "/icon-192.png",
-  "/icon-512.png"
+  "/icon-512.png",
+  "/avatars/sunny.svg",
+  "/avatars/moss.svg",
+  "/avatars/coco.svg",
+  "/avatars/sky.svg"
 ];
 
 self.addEventListener("install", (event) => {

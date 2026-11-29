@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Coco, a curious cocoa-colored companion">
+  <rect width="96" height="96" rx="28" fill="#F0D8C6"/>
+  <path d="M48 16c17 0 29 13 29 30 0 20-12 34-29 34S19 66 19 46c0-17 12-30 29-30Z" fill="#B87553"/>
+  <path d="M29 33c6-9 14-13 24-12m14 7 5 8" fill="none" stroke="#D99770" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="39" cy="48" r="2.8" fill="#523B34"/><circle cx="57" cy="48" r="2.8" fill="#523B34"/>
+  <path d="M42 58c2 2 4 3 6 3s4-1 6-3" fill="none" stroke="#523B34" stroke-width="3" stroke-linecap="round"/>
+  <path d="M33 68c5 5 10 7 15 7s10-2 15-7" fill="none" stroke="#D99770" stroke-width="3" stroke-linecap="round"/>
+</svg>

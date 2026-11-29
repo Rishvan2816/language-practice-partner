@@ -123,3 +123,37 @@ test("static app shell is served with security headers", async () => {
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.match(await response.text(), /Language Practice Partner/);
 });
+
+test("voice controls and illustrated avatars are served from the local app shell", async () => {
+  const page = await fetch(baseUrl).then((response) => response.text());
+  for (const id of [
+    "avatar-select",
+    "partner-portrait",
+    "voice-select",
+    "speak-latest",
+    "stop-speaking",
+    "speech-start",
+    "speech-stop",
+    "speech-transcript",
+    "speech-status",
+  ]) {
+    assert.match(page, new RegExp(`id="${id}"`));
+  }
+  assert.match(page, /does not save raw microphone audio/i);
+  assert.match(page, /src="\/app\.js\?v=6"/);
+  assert.match(page, /href="\/styles\.css\?v=6"/);
+
+  const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
+  assert.match(serviceWorker, /\/app\.js\?v=6/);
+  for (const asset of ["/app.js", "/styles.css", "/sw.js"]) {
+    const response = await fetch(`${baseUrl}${asset}`);
+    assert.equal(response.headers.get("cache-control"), "no-cache");
+  }
+  for (const avatar of ["sunny", "moss", "coco", "sky"]) {
+    assert.match(serviceWorker, new RegExp(`/avatars/${avatar}\\.svg`));
+    const response = await fetch(`${baseUrl}/avatars/${avatar}.svg`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /image\/svg\+xml/);
+    assert.match(await response.text(), /<svg\b/);
+  }
+});

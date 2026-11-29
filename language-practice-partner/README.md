@@ -4,11 +4,12 @@ A small, installable Progressive Web App (PWA) for practicing conversations in a
 
 ## What is included
 
-- A responsive chat screen with language, level, and topic choices.
+- A responsive chat screen focused on Tagalog, English, Japanese, and Korean, with level and topic choices.
 - Gemini-powered replies, corrections, and short grammar explanations.
 - Multiple dated conversations saved only in the browser's local storage; select an earlier chat to continue it.
 - Optional push-to-talk speech input, with a text preview you can edit before sending.
-- Spoken AI replies using voices available on the device, plus four illustrated partner choices.
+- Four illustrated partners with distinct personalities and simple speaking animations.
+- Spoken AI replies with per-language device voice choices, partner voice previews, and word-by-word highlighting.
 - A PWA manifest and service worker that cache the app shell for offline viewing.
 - A small Node.js backend with input checks and a basic per-minute request limit.
 - A sample environment file and automated tests.
@@ -34,7 +35,7 @@ PowerShell may block the `npm.ps1` script on some computers. Use `npm.cmd` for t
 
 ### 2. Unzip the project
 
-1. Right-click `Language-Practice-Partner.zip` and choose **Extract All…**.
+1. Right-click `Language-Practice-Partner-latest.zip` and choose **Extract All…**.
 2. Open PowerShell in the extracted `language-practice-partner` folder. In File Explorer, open that folder, click the address bar, type `powershell`, and press Enter.
 3. Check that the folder contains `server.js`, `package.json`, and `public`.
 
@@ -82,7 +83,7 @@ Open a second PowerShell window in the project folder and run:
 npm.cmd test
 ```
 
-The checks cover the backend status, key-not-configured message, input validation, and serving the app shell. A live Gemini response also requires your own valid key and an internet connection.
+The checks cover saved conversation migration, the supported languages, partner personalities, voice preferences, speaking animations, reduced-motion behavior, word boundaries, server validation, and app assets. A live Gemini response also requires your own valid key and an internet connection.
 
 ## Update an existing Windows installation
 
@@ -96,7 +97,7 @@ The updated ZIP does not contain `.env`, so extracting it over the existing proj
    ```
 
    Keep this backup private. Do not upload or send it to anyone.
-3. Download the new `Language-Practice-Partner.zip`. In File Explorer, right-click it and choose **Extract All…**. Choose the folder that contains your existing `language-practice-partner` folder as the destination—**not the project folder itself**.
+3. Download the new `Language-Practice-Partner-latest.zip`. In File Explorer, right-click it and choose **Extract All…**. Choose the folder that contains your existing `language-practice-partner` folder as the destination—**not the project folder itself**.
 4. If Windows asks what to do with files that already exist, choose **Replace the files in the destination**. This updates the app files while leaving `.env` in place. Do not delete the old folder first.
 5. Open PowerShell in the updated `language-practice-partner` folder and start the app:
 

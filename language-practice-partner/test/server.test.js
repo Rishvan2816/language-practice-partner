@@ -119,12 +119,13 @@ test("live token endpoint keeps the API key server-side and restricts its model 
     assert.equal(observedUrl, "https://generativelanguage.googleapis.com/v1beta/auth_tokens");
     assert.equal(observedKey, "live-test-secret");
     assert.equal(observedRequest.uses, 1);
-    assert.equal(observedRequest.liveConnectConstraints.model, "models/gemini-3.8-live");
+    assert.equal(observedRequest.liveConnectConstraints.model, "gemini-3.8-live");
     assert.equal(
       observedRequest.liveConnectConstraints.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
       "Fenrir",
     );
     assert.equal(observedRequest.liveConnectConstraints.config.responseModalities[0], "AUDIO");
+    assert.equal(result.model, "models/gemini-3.8-live");
     assert.doesNotMatch(JSON.stringify(result), /live-test-secret/);
     assert.equal(result.config.systemInstruction.parts[0].text, observedRequest.liveConnectConstraints.config.systemInstruction.parts[0].text);
   } finally {

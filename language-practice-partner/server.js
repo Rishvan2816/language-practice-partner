@@ -275,7 +275,7 @@ function createServer({
         expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
         newSessionExpireTime: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
         liveConnectConstraints: {
-          model: `models/${LIVE_MODEL}`,
+          model: LIVE_MODEL,
           config,
         },
       };

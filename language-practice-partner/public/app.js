@@ -324,6 +324,9 @@
         !speechSynthesisSupported || !messages.some((item) => item.role === "model");
     }
     if (stopSpeakingButton) stopSpeakingButton.disabled = !speaking;
+    messageList.querySelectorAll("[data-speak-text]").forEach((button) => {
+      button.disabled = !speechSynthesisSupported;
+    });
   }
 
   function makePartnerPortrait() {
@@ -415,20 +418,15 @@
     if (showStatus && wasSpeaking) setSpeechStatus("Playback stopped.");
   }
 
-  function speakLatestReply() {
+  function speakText(text, contentType) {
     if (!speechSynthesisSupported) {
-      setSpeechStatus("Spoken replies are not available in this browser. You can read the partner’s message instead.", true);
-      return;
-    }
-    const latestReply = [...messages].reverse().find((item) => item.role === "model");
-    if (!latestReply) {
-      setSpeechStatus("Your partner has not replied yet.");
+      setSpeechStatus("Spoken playback is not available in this browser. You can still read the text.", true);
       return;
     }
 
     stopSpeechPlayback(false);
     const run = ++speechRun;
-    const utterance = new window.SpeechSynthesisUtterance(latestReply.text);
+    const utterance = new window.SpeechSynthesisUtterance(text);
     const chosenVoice = findSelectedVoice();
     utterance.lang = chosenVoice?.lang || speechLocale();
     if (chosenVoice) utterance.voice = chosenVoice;
@@ -436,13 +434,13 @@
       if (run !== speechRun) return;
       speaking = true;
       refreshSpeechControls();
-      setSpeechStatus("Your partner is speaking. Choose Stop speaking to end playback.");
+      setSpeechStatus(`Speaking ${contentType}. Choose Stop speaking to end playback.`);
     };
     utterance.onend = () => {
       if (run !== speechRun) return;
       speaking = false;
       refreshSpeechControls();
-      setSpeechStatus("Reply finished.");
+      setSpeechStatus(`${contentType[0].toUpperCase()}${contentType.slice(1)} finished.`);
     };
     utterance.onerror = (event) => {
       if (run !== speechRun) return;
@@ -451,19 +449,43 @@
       if (event.error === "canceled" || event.error === "interrupted") {
         setSpeechStatus("Playback stopped.");
       } else {
-        setSpeechStatus("The reply could not be played. Try another device voice or read the message instead.", true);
+        setSpeechStatus(`The ${contentType} could not be played. Try another device voice or read it instead.`, true);
       }
     };
     speaking = true;
     refreshSpeechControls();
     try {
       window.speechSynthesis.speak(utterance);
-      setSpeechStatus("Starting spoken reply…");
+      setSpeechStatus(`Starting ${contentType} playback…`);
     } catch {
       speaking = false;
       refreshSpeechControls();
-      setSpeechStatus("The reply could not be played. Try another device voice or read the message instead.", true);
+      setSpeechStatus(`The ${contentType} could not be played. Try another device voice or read it instead.`, true);
     }
+  }
+
+  function speakLatestReply() {
+    const latestReply = [...messages].reverse().find((item) => item.role === "model");
+    if (!latestReply) {
+      setSpeechStatus("Your partner has not replied yet.");
+      return;
+    }
+    speakText(latestReply.text, "reply");
+  }
+
+  function createLearningNoteSpeechButton(text, label, contentType) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "note-speak-button";
+    button.dataset.speakText = text;
+    button.dataset.speakLabel = contentType;
+    button.textContent = label;
+    button.setAttribute("aria-label", `Speak ${contentType} aloud`);
+    button.disabled = !speechSynthesisSupported;
+    if (!speechSynthesisSupported) {
+      button.title = "Spoken playback is not available in this browser.";
+    }
+    return button;
   }
 
   function recognitionErrorMessage(error) {
@@ -663,8 +685,12 @@
         const title = document.createElement("strong");
         title.textContent = "A more natural way";
         const value = document.createElement("span");
+        value.className = "learning-note-text";
         value.textContent = extra.correction;
-        correction.append(title, value);
+        const body = document.createElement("div");
+        body.className = "learning-note-body";
+        body.append(value, createLearningNoteSpeechButton(extra.correction, "Hear correction", "correction"));
+        correction.append(title, body);
         content.append(correction);
       }
       if (extra.explanation) {
@@ -673,8 +699,12 @@
         const title = document.createElement("strong");
         title.textContent = "A little language note";
         const value = document.createElement("span");
+        value.className = "learning-note-text";
         value.textContent = extra.explanation;
-        note.append(title, value);
+        const body = document.createElement("div");
+        body.className = "learning-note-body";
+        body.append(value, createLearningNoteSpeechButton(extra.explanation, "Hear explanation", "language note"));
+        note.append(title, body);
         content.append(note);
       }
     }
@@ -917,9 +947,14 @@
     if (button) openConversation(button.dataset.conversationId);
   });
   messageList.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-prompt]");
-    if (!button || button.disabled) return;
-    const prompt = starterPrompts[getSettings().language]?.[button.dataset.prompt];
+    const speakButton = event.target.closest("[data-speak-text]");
+    if (speakButton && !speakButton.disabled) {
+      speakText(speakButton.dataset.speakText, speakButton.dataset.speakLabel);
+      return;
+    }
+    const promptButton = event.target.closest("[data-prompt]");
+    if (!promptButton || promptButton.disabled) return;
+    const prompt = starterPrompts[getSettings().language]?.[promptButton.dataset.prompt];
     if (prompt) sendMessage(prompt);
   });
   window.addEventListener("online", () => {

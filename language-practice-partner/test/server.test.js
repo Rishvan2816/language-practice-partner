@@ -140,11 +140,15 @@ test("voice controls and illustrated avatars are served from the local app shell
     assert.match(page, new RegExp(`id="${id}"`));
   }
   assert.match(page, /does not save raw microphone audio/i);
-  assert.match(page, /src="\/app\.js\?v=6"/);
-  assert.match(page, /href="\/styles\.css\?v=6"/);
+  assert.match(page, /src="\/app\.js\?v=7"/);
+  assert.match(page, /href="\/styles\.css\?v=7"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=6/);
+  assert.match(serviceWorker, /\/app\.js\?v=7/);
+  const appScript = await fetch(`${baseUrl}/app.js`).then((response) => response.text());
+  assert.match(appScript, /createLearningNoteSpeechButton/);
+  assert.match(appScript, /speakLatestReply/);
+  assert.match(appScript, /stopSpeechPlayback/);
   for (const asset of ["/app.js", "/styles.css", "/sw.js"]) {
     const response = await fetch(`${baseUrl}${asset}`);
     assert.equal(response.headers.get("cache-control"), "no-cache");

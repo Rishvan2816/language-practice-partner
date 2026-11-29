@@ -1,0 +1,1 @@
+- [Gemini model choice](gemini-model-choice.md) — keep the app on `gemini-3.5-flash-lite`, which the user confirmed works.

@@ -6,7 +6,7 @@ const path = require("node:path");
 
 const APP_DIR = __dirname;
 const PUBLIC_DIR = path.join(APP_DIR, "public");
-const MODEL = "gemini-3.8-flash";
+const MODEL = "gemini-3.5-flash-lite";
 const MAX_BODY_BYTES = 20 * 1024;
 const MAX_MESSAGE_LENGTH = 1000;
 const RATE_WINDOW_MS = 60 * 1000;

@@ -24,7 +24,7 @@ test("status reports that Gemini is not configured without exposing a key", asyn
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     aiConfigured: false,
-    model: "gemini-3.8-flash",
+    model: "gemini-3.5-flash-lite",
   });
 });
 
@@ -106,7 +106,7 @@ test("chat proxy sends the key only to Gemini and returns learning feedback", as
       correction: "Me llamo Ana.",
       explanation: "Use llamo without an extra article when saying your name.",
     });
-    assert.match(observedUrl, /models\/gemini-3\.8-flash:generateContent$/);
+    assert.match(observedUrl, /models\/gemini-3\.5-flash-lite:generateContent$/);
     assert.equal(observedKey, "server-test-key");
     assert.match(observedPrompt, /Practice language: Spanish/);
   } finally {

@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "Ho3JT4xkpJKCF6BEoWhzr"
+uri = "file://generated-artifacts/Language-Practice-Partner.zip"
+type = "unspecified"
+title = "Language Practice Partner project ZIP"
+description = "Complete PWA source, Gemini backend, Windows setup guide, tests, and presentation outline. No real API key is included."
+logical_id = "d0a94d57-b87f-40f2-88eb-ccefe690d81a"
+content_hash = "sha256:c8e7175221dc6a41457f0a72e800f5e05dfe6e8767b53f6112539f3664e974d6"
+size = 209758
+mtime_ms = 1795970460918
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b8378d99-1e64-4ead-af6f-93205051ff74/d0a94d57-b87f-40f2-88eb-ccefe690d81a/4c968061-30d5-4fe2-aaba-c9ef26abf9d0"
+storage_version_token = "1795970494617807"
+content_type = "application/octet-stream"

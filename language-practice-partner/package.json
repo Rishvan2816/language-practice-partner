@@ -1,0 +1,13 @@
+{
+  "name": "language-practice-partner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A beginner-friendly language practice PWA powered by Gemini.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,125 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { after, before, test } = require("node:test");
+const { createServer, validateChatInput } = require("../server");
+
+let server;
+let baseUrl;
+
+before(async () => {
+  server = createServer({ apiKey: "" });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  await new Promise((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  });
+});
+
+test("status reports that Gemini is not configured without exposing a key", async () => {
+  const response = await fetch(`${baseUrl}/api/status`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    aiConfigured: false,
+    model: "gemini-3.8-flash",
+  });
+});
+
+test("chat explains that a private API key is needed", async () => {
+  const response = await fetch(`${baseUrl}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: "Hello!",
+      language: "English",
+      level: "Beginner",
+      scenario: "Meeting someone new",
+      history: [],
+    }),
+  });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /private \.env file/i);
+});
+
+test("chat input rejects unsupported settings and oversized messages", () => {
+  const base = {
+    message: "Hello!",
+    language: "English",
+    level: "Beginner",
+    scenario: "Meeting someone new",
+    history: [],
+  };
+  assert.equal(validateChatInput(base).value.message, "Hello!");
+  assert.match(validateChatInput({ ...base, language: "Klingon" }).error, /supported language/i);
+  assert.match(validateChatInput({ ...base, message: "x".repeat(1001) }).error, /1000 characters/i);
+});
+
+test("chat proxy sends the key only to Gemini and returns learning feedback", async () => {
+  let observedUrl = "";
+  let observedKey = "";
+  let observedPrompt = "";
+  const aiServer = createServer({
+    apiKey: "server-test-key",
+    fetchImpl: async (url, options) => {
+      observedUrl = url;
+      observedKey = options.headers["x-goog-api-key"];
+      observedPrompt = JSON.parse(options.body).systemInstruction.parts[0].text;
+      return new Response(
+        JSON.stringify({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  reply: "¡Mucho gusto! ¿De dónde eres?",
+                  correction: "Me llamo Ana.",
+                  explanation: "Use llamo without an extra article when saying your name.",
+                }),
+              }],
+            },
+          }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+  });
+  await new Promise((resolve) => aiServer.listen(0, "127.0.0.1", resolve));
+  const aiUrl = `http://127.0.0.1:${aiServer.address().port}`;
+
+  try {
+    const response = await fetch(`${aiUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Yo soy Ana",
+        language: "Spanish",
+        level: "Beginner",
+        scenario: "Meeting someone new",
+        history: [],
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      reply: "¡Mucho gusto! ¿De dónde eres?",
+      correction: "Me llamo Ana.",
+      explanation: "Use llamo without an extra article when saying your name.",
+    });
+    assert.match(observedUrl, /models\/gemini-3\.8-flash:generateContent$/);
+    assert.equal(observedKey, "server-test-key");
+    assert.match(observedPrompt, /Practice language: Spanish/);
+  } finally {
+    await new Promise((resolve, reject) => {
+      aiServer.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("static app shell is served with security headers", async () => {
+  const response = await fetch(baseUrl);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /text\/html/);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.match(await response.text(), /Language Practice Partner/);
+});

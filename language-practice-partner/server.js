@@ -68,6 +68,18 @@ function sendJson(response, statusCode, data) {
   response.end(JSON.stringify(data));
 }
 
+function safeGoogleError(payload, apiKey) {
+  const details = payload?.error;
+  const rawMessage = typeof details?.message === "string" ? details.message : "";
+  let message = rawMessage.replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  if (apiKey) message = message.split(apiKey).join("[redacted]");
+  message = message.replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, "[redacted]").slice(0, 240);
+  const status = typeof details?.status === "string" ? details.status : "";
+  const code = Number.isInteger(details?.code) ? String(details.code) : "";
+  const label = [status, code].filter(Boolean).join(" / ");
+  return [label, message].filter(Boolean).join(": ");
+}
+
 function normalizeHistory(history) {
   if (!Array.isArray(history)) return [];
 
@@ -275,7 +287,7 @@ function createServer({
         expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
         newSessionExpireTime: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
         liveConnectConstraints: {
-          model: LIVE_MODEL,
+          model: `models/${LIVE_MODEL}`,
           config,
         },
       };
@@ -294,10 +306,14 @@ function createServer({
           },
         );
         if (!tokenResponse.ok) {
+          const upstreamError = await tokenResponse.json().catch(() => null);
+          const detail = safeGoogleError(upstreamError, apiKey);
           return sendJson(response, tokenResponse.status === 429 ? 429 : 502, {
-            error: tokenResponse.status === 429
-              ? "Gemini Live is busy or the free-tier usage limit was reached. Try again later."
-              : "Gemini Live could not create a session. Check that Live API access is available for this key.",
+            error: detail
+              ? `Google rejected the Live session request (${detail}). Check the key's project access and usage limits.`
+              : tokenResponse.status === 429
+                ? "Gemini Live is busy or the usage limit was reached. Try again later."
+                : "Gemini Live could not create a session. Check the key's project access and usage limits.",
           });
         }
         const tokenResult = await tokenResponse.json().catch(() => ({}));

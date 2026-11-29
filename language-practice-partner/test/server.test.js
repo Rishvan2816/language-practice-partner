@@ -119,7 +119,7 @@ test("live token endpoint keeps the API key server-side and restricts its model 
     assert.equal(observedUrl, "https://generativelanguage.googleapis.com/v1beta/auth_tokens");
     assert.equal(observedKey, "live-test-secret");
     assert.equal(observedRequest.uses, 1);
-    assert.equal(observedRequest.liveConnectConstraints.model, "gemini-3.8-live");
+    assert.equal(observedRequest.liveConnectConstraints.model, "models/gemini-3.8-live");
     assert.equal(
       observedRequest.liveConnectConstraints.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
       "Fenrir",
@@ -128,6 +128,46 @@ test("live token endpoint keeps the API key server-side and restricts its model 
     assert.equal(result.model, "models/gemini-3.8-live");
     assert.doesNotMatch(JSON.stringify(result), /live-test-secret/);
     assert.equal(result.config.systemInstruction.parts[0].text, observedRequest.liveConnectConstraints.config.systemInstruction.parts[0].text);
+  } finally {
+    await new Promise((resolve, reject) => {
+      liveServer.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test("live token errors include a safe upstream reason without exposing the API key", async () => {
+  const liveServer = createServer({
+    apiKey: "live-test-secret",
+    fetchImpl: async () => new Response(
+      JSON.stringify({
+        error: {
+          code: 403,
+          status: "PERMISSION_DENIED",
+          message: "Project live-test-secret does not have permission to use this model.",
+        },
+      }),
+      { status: 403, headers: { "Content-Type": "application/json" } },
+    ),
+  });
+  await new Promise((resolve) => liveServer.listen(0, "127.0.0.1", resolve));
+  const liveUrl = `http://127.0.0.1:${liveServer.address().port}`;
+
+  try {
+    const response = await fetch(`${liveUrl}/api/live-token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        language: "English",
+        level: "Beginner",
+        scenario: "Meeting someone new",
+        partner: "sunny",
+      }),
+    });
+    assert.equal(response.status, 502);
+    const result = await response.json();
+    assert.match(result.error, /PERMISSION_DENIED/);
+    assert.match(result.error, /\[redacted\]/);
+    assert.doesNotMatch(result.error, /live-test-secret/);
   } finally {
     await new Promise((resolve, reject) => {
       liveServer.close((error) => (error ? reject(error) : resolve()));

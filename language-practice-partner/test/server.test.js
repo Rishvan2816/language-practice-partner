@@ -135,6 +135,7 @@ test("voice controls and illustrated avatars are served from the local app shell
   for (const id of [
     "avatar-select",
     "partner-portrait",
+    "preview-partner",
     "voice-select",
     "speak-latest",
     "stop-speaking",
@@ -147,19 +148,22 @@ test("voice controls and illustrated avatars are served from the local app shell
     assert.match(page, new RegExp(`id="${id}"`));
   }
   assert.match(page, /does not save raw microphone audio/i);
-  assert.match(page, /src="\/app\.js\?v=8"/);
-  assert.match(page, /href="\/styles\.css\?v=8"/);
+  assert.match(page, /src="\/app\.js\?v=9"/);
+  assert.match(page, /href="\/styles\.css\?v=9"/);
   assert.match(page, /value="Tagalog">Tagalog/);
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=8/);
+  assert.match(serviceWorker, /\/app\.js\?v=9/);
+  assert.match(serviceWorker, /\/speech-playback\.js/);
   const appScript = await fetch(`${baseUrl}/app.js`).then((response) => response.text());
   assert.match(appScript, /createLearningNoteSpeechButton/);
   assert.match(appScript, /speakLatestReply/);
   assert.match(appScript, /stopSpeechPlayback/);
   assert.match(appScript, /Kumusta! Ano ang pangalan mo\?/);
   assert.match(appScript, /SPEECH_LOCALES/);
+  const speechPlaybackScript = await fetch(`${baseUrl}/speech-playback.js`).then((response) => response.text());
+  assert.match(speechPlaybackScript, /createSpeechPlayback/);
   for (const asset of ["/app.js", "/styles.css", "/sw.js"]) {
     const response = await fetch(`${baseUrl}${asset}`);
     assert.equal(response.headers.get("cache-control"), "no-cache");

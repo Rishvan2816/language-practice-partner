@@ -1,0 +1,86 @@
+(function (root, factory) {
+  const playback = factory();
+  if (typeof module === "object" && module.exports) {
+    module.exports = playback;
+  } else {
+    root.SpeechPlayback = playback;
+  }
+})(globalThis, function () {
+  "use strict";
+
+  function createSpeechPlayback({
+    synthesis,
+    Utterance,
+    getVoice,
+    getPartner,
+    getLocale,
+    onStateChange = () => {},
+    onStart = () => {},
+    onEnd = () => {},
+    onError = () => {},
+    onStop = () => {},
+    onFailure = () => {},
+  }) {
+    let runId = 0;
+    let speaking = false;
+
+    function setSpeaking(value, contentType) {
+      speaking = value;
+      onStateChange(value, contentType);
+    }
+
+    function stop(showStatus = true) {
+      runId += 1;
+      const wasSpeaking = speaking;
+      setSpeaking(false);
+      try {
+        synthesis.cancel();
+      } catch {
+        // Some browsers can reject cancellation during page shutdown.
+      }
+      onStop(showStatus, wasSpeaking);
+    }
+
+    function speak(text, { partnerId, contentType } = {}) {
+      stop(false);
+      const run = ++runId;
+      try {
+        const utterance = new Utterance(text);
+        const voice = getVoice();
+        const partner = getPartner(partnerId);
+        utterance.lang = voice?.lang || getLocale();
+        utterance.rate = partner.rate;
+        utterance.pitch = partner.pitch;
+        if (voice) utterance.voice = voice;
+        utterance.onstart = () => {
+          if (run !== runId) return;
+          onStart(contentType);
+        };
+        utterance.onend = () => {
+          if (run !== runId) return;
+          setSpeaking(false, contentType);
+          onEnd(contentType);
+        };
+        utterance.onerror = (event) => {
+          if (run !== runId) return;
+          setSpeaking(false, contentType);
+          onError(contentType, event);
+        };
+
+        setSpeaking(true, contentType);
+        synthesis.speak(utterance);
+        return true;
+      } catch (error) {
+        if (run === runId) {
+          setSpeaking(false, contentType);
+          onFailure(contentType, error);
+        }
+        return false;
+      }
+    }
+
+    return { speak, stop };
+  }
+
+  return { createSpeechPlayback };
+});

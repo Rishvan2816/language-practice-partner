@@ -8,11 +8,12 @@
   <title>Say Something — Language Practice Partner</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=8">
+  <link rel="stylesheet" href="/styles.css?v=9">
   <script src="/conversation-store.js" defer></script>
   <script src="/partner-settings.js" defer></script>
   <script src="/speech-animation.js" defer></script>
-  <script src="/app.js?v=8" defer></script>
+  <script src="/speech-playback.js" defer></script>
+  <script src="/app.js?v=9" defer></script>
 </head>
 <body>
   <main class="app-shell">
@@ -117,13 +118,16 @@
         <section class="voice-tools" aria-label="Voice and partner settings">
           <div class="partner-choice">
             <label for="avatar-select">Choose your practice partner</label>
-            <div class="select-wrap">
-              <select id="avatar-select" name="avatar">
-                <option value="sunny">Sunny</option>
-                <option value="moss">Moss</option>
-                <option value="coco">Coco</option>
-                <option value="sky">Sky</option>
-              </select>
+            <div class="partner-preview-row">
+              <div class="select-wrap">
+                <select id="avatar-select" name="avatar">
+                  <option value="sunny">Sunny</option>
+                  <option value="moss">Moss</option>
+                  <option value="coco">Coco</option>
+                  <option value="sky">Sky</option>
+                </select>
+              </div>
+              <button class="voice-button voice-button-soft" id="preview-partner" type="button" aria-describedby="speech-status" title="Hear a short sample from the selected partner">Preview voice</button>
             </div>
           </div>
           <div class="voice-controls">

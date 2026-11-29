@@ -1,0 +1,101 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { PARTNERS, SPEECH_LOCALES } = require("../public/partner-settings");
+const { createSpeechPlayback } = require("../public/speech-playback");
+
+class FakeUtterance {
+  constructor(text) {
+    this.text = text;
+  }
+}
+
+function createFakeSynthesis() {
+  return {
+    utterances: [],
+    cancelCount: 0,
+    speak(utterance) {
+      this.utterances.push(utterance);
+    },
+    cancel() {
+      this.cancelCount += 1;
+    },
+  };
+}
+
+test("partner previews use each partner preset and the selected device voice", () => {
+  const synthesis = createFakeSynthesis();
+  const deviceVoice = { name: "Device Japanese", lang: "ja-JP" };
+  const playback = createSpeechPlayback({
+    synthesis,
+    Utterance: FakeUtterance,
+    getVoice: () => deviceVoice,
+    getPartner: (id) => PARTNERS[id],
+    getLocale: () => SPEECH_LOCALES.English,
+  });
+
+  for (const [partnerId, partner] of Object.entries(PARTNERS)) {
+    assert.equal(
+      playback.speak(`Hello from ${partner.label}`, {
+        partnerId,
+        contentType: `${partner.label}'s voice preview`,
+      }),
+      true,
+    );
+    const utterance = synthesis.utterances.at(-1);
+    assert.equal(utterance.lang, deviceVoice.lang);
+    assert.equal(utterance.voice, deviceVoice);
+    assert.equal(utterance.rate, partner.rate);
+    assert.equal(utterance.pitch, partner.pitch);
+  }
+});
+
+test("playback uses the practice language when no device voice is selected", () => {
+  const synthesis = createFakeSynthesis();
+  const playback = createSpeechPlayback({
+    synthesis,
+    Utterance: FakeUtterance,
+    getVoice: () => undefined,
+    getPartner: () => PARTNERS.moss,
+    getLocale: () => SPEECH_LOCALES.Japanese,
+  });
+
+  playback.speak("こんにちは", { partnerId: "moss", contentType: "voice preview" });
+  assert.equal(synthesis.utterances[0].lang, "ja-JP");
+  assert.equal(synthesis.utterances[0].rate, PARTNERS.moss.rate);
+  assert.equal(synthesis.utterances[0].pitch, PARTNERS.moss.pitch);
+  assert.equal("voice" in synthesis.utterances[0], false);
+});
+
+test("replacing or stopping a preview cancels it and ignores stale callbacks", () => {
+  const synthesis = createFakeSynthesis();
+  const states = [];
+  const completed = [];
+  const playback = createSpeechPlayback({
+    synthesis,
+    Utterance: FakeUtterance,
+    getVoice: () => undefined,
+    getPartner: (id) => PARTNERS[id],
+    getLocale: () => SPEECH_LOCALES.English,
+    onStateChange: (state) => states.push(state),
+    onEnd: (contentType) => completed.push(contentType),
+  });
+
+  playback.speak("Sunny sample", { partnerId: "sunny", contentType: "Sunny preview" });
+  const firstPreview = synthesis.utterances[0];
+  firstPreview.onstart();
+
+  playback.speak("Moss sample", { partnerId: "moss", contentType: "Moss preview" });
+  const replacement = synthesis.utterances[1];
+  firstPreview.onend();
+  assert.equal(synthesis.cancelCount, 2);
+  assert.deepEqual(completed, []);
+  assert.equal(states.at(-1), true);
+
+  playback.stop();
+  replacement.onend();
+  assert.equal(synthesis.cancelCount, 3);
+  assert.deepEqual(completed, []);
+  assert.equal(states.at(-1), false);
+});

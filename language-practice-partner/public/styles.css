@@ -98,6 +98,8 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .partner-choice label, .voice-playback label { color: #53615b; font-size: 11px; font-weight: 700; }
 .voice-tools .select-wrap { min-width: 0; }
 .voice-tools select { width: 100%; min-height: 40px; appearance: none; padding: 0 34px 0 11px; border: 1px solid #d9ded2; border-radius: 10px; background: var(--card); color: var(--ink); font-size: 12px; }
+.partner-preview-row { display: flex; gap: 7px; min-width: 0; }
+.partner-preview-row .select-wrap { flex: 1 1 auto; }
 .voice-row { display: flex; gap: 7px; min-width: 0; }
 .voice-select-wrap { flex: 1 1 135px; }
 .voice-button { display: inline-flex; min-height: 40px; flex: 0 0 auto; align-items: center; justify-content: center; padding: 0 11px; border: 1px solid #d5ddd2; border-radius: 10px; background: var(--card); color: #36574b; font-size: 11px; font-weight: 700; cursor: pointer; transition: transform .18s ease, background-color .18s ease, border-color .18s ease; }

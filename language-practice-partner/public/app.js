@@ -53,6 +53,7 @@
   const partnerPortrait = $("#partner-portrait");
   const historicLanguageWarning = $("#historic-language-warning");
   const voiceSelect = $("#voice-select");
+  const previewPartnerButton = $("#preview-partner");
   const speakLatestButton = $("#speak-latest");
   const stopSpeakingButton = $("#stop-speaking");
   const speechStartButton = $("#speech-start");
@@ -80,9 +81,9 @@
   let recognitionBaseText = "";
   let listening = false;
   let speaking = false;
-  let speechRun = 0;
   let unsupportedActiveLanguage = "";
   let availableVoices = [];
+  let speechPlayback = null;
   let voicePreferences = loadVoicePreferences();
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const speechAnimation = window.SpeechAnimation.createSpeechAnimation({
@@ -320,6 +321,7 @@
     if (voiceSelect) {
       voiceSelect.disabled = !speechSynthesisSupported || availableVoices.length === 0;
     }
+    if (previewPartnerButton) previewPartnerButton.disabled = !speechSynthesisSupported;
     if (speakLatestButton) {
       speakLatestButton.disabled =
         !speechSynthesisSupported || !messages.some((item) => item.role === "model");
@@ -392,6 +394,40 @@
     renderPartnerAvatar();
     if (avatarSelect) avatarSelect.value = voicePreferences.avatar;
     populateVoiceSelect();
+    if (speechSynthesisSupported) {
+      speechPlayback = window.SpeechPlayback.createSpeechPlayback({
+        synthesis: window.speechSynthesis,
+        Utterance: window.SpeechSynthesisUtterance,
+        getVoice: findSelectedVoice,
+        getPartner: (partnerId) => avatarChoices[partnerId] || avatarChoices.sunny,
+        getLocale: speechLocale,
+        onStateChange: (isSpeaking) => {
+          speaking = isSpeaking;
+          if (!isSpeaking) speechAnimation.stop();
+          refreshSpeechControls();
+        },
+        onStart: (contentType) => {
+          speechAnimation.setSpeaking(true);
+          setSpeechStatus(`Speaking ${contentType}. Choose Stop speaking to end playback.`);
+        },
+        onEnd: (contentType) => {
+          setSpeechStatus(`${contentType[0].toUpperCase()}${contentType.slice(1)} finished.`);
+        },
+        onError: (contentType, event) => {
+          if (event.error === "canceled" || event.error === "interrupted") {
+            setSpeechStatus("Playback stopped.");
+          } else {
+            setSpeechStatus(`The ${contentType} could not be played. Try another device voice or read it instead.`, true);
+          }
+        },
+        onStop: (showStatus, wasSpeaking) => {
+          if (showStatus && wasSpeaking) setSpeechStatus("Playback stopped.");
+        },
+        onFailure: (contentType) => {
+          setSpeechStatus(`The ${contentType} could not be played. Try another device voice or read it instead.`, true);
+        }
+      });
+    }
     if (!recognitionConstructor) {
       if (speechStartButton) speechStartButton.hidden = true;
       if (speechStopButton) speechStopButton.hidden = true;
@@ -411,66 +447,36 @@
   }
 
   function stopSpeechPlayback(showStatus = true) {
-    speechRun++;
-    if (speechSynthesisSupported) window.speechSynthesis.cancel();
-    const wasSpeaking = speaking;
+    if (speechPlayback) {
+      speechPlayback.stop(showStatus);
+      return;
+    }
     speaking = false;
     speechAnimation.stop();
     refreshSpeechControls();
-    if (showStatus && wasSpeaking) setSpeechStatus("Playback stopped.");
   }
 
-  function speakText(text, contentType) {
+  function speakText(text, contentType, partnerId = voicePreferences.avatar) {
     if (!speechSynthesisSupported) {
       setSpeechStatus("Spoken playback is not available in this browser. You can still read the text.", true);
       return;
     }
 
-    stopSpeechPlayback(false);
-    const run = ++speechRun;
-    const utterance = new window.SpeechSynthesisUtterance(text);
-    const chosenVoice = findSelectedVoice();
-    const partner = avatarChoices[voicePreferences.avatar] || avatarChoices.sunny;
-    utterance.lang = chosenVoice?.lang || speechLocale();
-    utterance.rate = partner.rate;
-    utterance.pitch = partner.pitch;
-    if (chosenVoice) utterance.voice = chosenVoice;
-    utterance.onstart = () => {
-      if (run !== speechRun) return;
-      speaking = true;
-      speechAnimation.setSpeaking(true);
-      refreshSpeechControls();
-      setSpeechStatus(`Speaking ${contentType}. Choose Stop speaking to end playback.`);
+    const started = speechPlayback?.speak(text, { partnerId, contentType });
+    if (started) setSpeechStatus(`Starting ${contentType} playback…`);
+  }
+
+  function previewPartnerVoice() {
+    const partnerId = avatarSelect.value;
+    const partner = avatarChoices[partnerId];
+    if (!partner) return;
+    const samples = {
+      Tagalog: `Kumusta! Ako si ${partner.label}. Magpraktis tayo nang paisa-isang hakbang.`,
+      English: `Hi! I'm ${partner.label}. Let's practice together, one small step at a time.`,
+      Japanese: `こんにちは！${partner.label}です。一緒に少しずつ練習しましょう。`,
+      Korean: `안녕하세요! 저는 ${partner.label}예요. 함께 조금씩 연습해 봐요.`
     };
-    utterance.onend = () => {
-      if (run !== speechRun) return;
-      speaking = false;
-      speechAnimation.stop();
-      refreshSpeechControls();
-      setSpeechStatus(`${contentType[0].toUpperCase()}${contentType.slice(1)} finished.`);
-    };
-    utterance.onerror = (event) => {
-      if (run !== speechRun) return;
-      speaking = false;
-      speechAnimation.stop();
-      refreshSpeechControls();
-      if (event.error === "canceled" || event.error === "interrupted") {
-        setSpeechStatus("Playback stopped.");
-      } else {
-        setSpeechStatus(`The ${contentType} could not be played. Try another device voice or read it instead.`, true);
-      }
-    };
-    speaking = true;
-    refreshSpeechControls();
-    try {
-      window.speechSynthesis.speak(utterance);
-      setSpeechStatus(`Starting ${contentType} playback…`);
-    } catch {
-      speaking = false;
-      speechAnimation.stop();
-      refreshSpeechControls();
-      setSpeechStatus(`The ${contentType} could not be played. Try another device voice or read it instead.`, true);
-    }
+    speakText(samples[languageSelect.value] || samples.English, `${partner.label}'s voice preview`, partnerId);
   }
 
   function speakLatestReply() {
@@ -951,9 +957,11 @@
     renderMessages();
   });
   voiceSelect.addEventListener("change", () => {
+    stopSpeechPlayback(false);
     voicePreferences.voiceURI = voiceSelect.value;
     saveVoicePreferences();
   });
+  previewPartnerButton.addEventListener("click", previewPartnerVoice);
   speechStartButton.addEventListener("click", startVoiceCapture);
   speechStopButton.addEventListener("click", stopVoiceCapture);
   speakLatestButton.addEventListener("click", speakLatestReply);

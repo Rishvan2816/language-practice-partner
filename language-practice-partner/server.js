@@ -14,7 +14,13 @@ const RATE_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT = 12;
 
 const LANGUAGES = new Set(SUPPORTED_LANGUAGES);
-const REPLY_LANGUAGES = new Set(["Taglish", "Tagalog", "English", "Japanese", "Korean"]);
+const REPLY_LANGUAGES = new Set(["English", "Japanese", "Korean"]);
+const PRACTICE_ACTIVITIES = new Set([
+  "easy-greetings",
+  "partner-practice",
+  "language-quiz",
+  "self-introductions",
+]);
 
 const LEVELS = new Set(["Beginner", "Elementary", "Intermediate", "Advanced"]);
 const SCENARIOS = new Set([
@@ -25,6 +31,16 @@ const SCENARIOS = new Set([
   "Travel and directions",
   "Free conversation",
 ]);
+const ACTIVITY_GUIDANCE = {
+  "easy-greetings":
+    "Teach one common greeting or polite first phrase at a time. Include a simple pronunciation guide and an English meaning when useful, then invite one short reply.",
+  "partner-practice":
+    "Have a natural, supportive conversation at the learner's level. Ask one clear question per turn and offer a brief English translation when a beginner may need it.",
+  "language-quiz":
+    "Run an interactive quiz in the practice language. Ask exactly one question, wait for the learner's answer, then give the correct answer and brief feedback in the reply language before asking the next question.",
+  "self-introductions":
+    "Help the learner build a short self-introduction one detail at a time. Ask one simple question per turn, provide a natural practice-language phrase with pronunciation and English meaning, and combine the details into a short introduction when ready.",
+};
 
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
@@ -92,8 +108,10 @@ function validateChatInput(data) {
     return { error: `Keep each message under ${MAX_MESSAGE_LENGTH} characters.` };
   }
   if (!LANGUAGES.has(data.language)) return { error: "Choose a supported language." };
-  const replyLanguage = data.replyLanguage === undefined ? "Taglish" : data.replyLanguage;
+  const replyLanguage = data.replyLanguage === undefined ? "English" : data.replyLanguage;
   if (!REPLY_LANGUAGES.has(replyLanguage)) return { error: "Choose a supported reply language." };
+  const activity = data.activity === undefined ? "partner-practice" : data.activity;
+  if (!PRACTICE_ACTIVITIES.has(activity)) return { error: "Choose a supported practice activity." };
   if (!LEVELS.has(data.level)) return { error: "Choose a supported skill level." };
   if (!SCENARIOS.has(data.scenario)) return { error: "Choose a conversation topic." };
   const partner = data.partner === undefined ? "sunny" : data.partner;
@@ -104,6 +122,7 @@ function validateChatInput(data) {
       message,
       language: data.language,
       replyLanguage,
+      activity,
       level: data.level,
       scenario: data.scenario,
       partner,
@@ -112,15 +131,23 @@ function validateChatInput(data) {
   };
 }
 
-function createGeminiPrompt({ language, replyLanguage = "Taglish", level, scenario, partner = "sunny" }) {
+function createGeminiPrompt({
+  language,
+  replyLanguage = "English",
+  activity = "partner-practice",
+  level,
+  scenario,
+  partner = "sunny",
+}) {
   const persona = PARTNERS[partner]?.persona || PARTNERS.sunny.persona;
+  const activityGuidance = ACTIVITY_GUIDANCE[activity] || ACTIVITY_GUIDANCE["partner-practice"];
   return [
     "You are a patient, encouraging language conversation partner for a student.",
     `Partner personality: ${persona}`,
     "Reflect this personality in your tone without overriding language accuracy, kindness, or the learner's level.",
-    `Practice language (the language being learned): ${language}. Reply and explanation language: ${replyLanguage}. Learner level: ${level}. Conversation topic: ${scenario}.`,
+    `Practice language (the language being learned): ${language}. Reply and explanation language: ${replyLanguage}. Practice activity: ${activity}. Learner level: ${level}. Conversation topic: ${scenario}.`,
+    activityGuidance,
     "Keep the practice language separate from the reply language. Answer questions and explain vocabulary in the selected reply language, using vocabulary and sentence length suited to the learner's level.",
-    "When the reply language is Taglish, use a natural, easy mix of Filipino/Tagalog and English; do not answer in English only.",
     "When the learner asks for a translation or equivalent, keep the requested practice-language word in its original writing and explain its meaning in the selected reply language.",
     "For Japanese and Korean beginner questions, include the native script, a simple readable pronunciation (romaji for Japanese or romanization for Korean), and a short meaning in the selected reply language. Add at most one short example with its translation.",
     "Do not assume a beginner understands Japanese, Korean, or the other practice language. Avoid replying entirely in the practice language unless the learner asks for immersion.",

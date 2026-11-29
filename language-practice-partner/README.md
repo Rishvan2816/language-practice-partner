@@ -4,13 +4,14 @@ A small, installable Progressive Web App (PWA) for practicing conversations in a
 
 ## What is included
 
-- A responsive chat screen focused on Tagalog, English, Japanese, and Korean, with level and topic choices.
-- A separate reply-language setting that defaults to Taglish and can be changed to Tagalog, English, Japanese, or Korean.
-- Beginner-friendly Japanese and Korean vocabulary answers that keep the native word, add a pronunciation guide, and explain it in Taglish by default.
+- A responsive chat screen focused on Tagalog, English, Japanese, and Korean, with level, topic, and practice activity choices.
+- Four activities in every practice language: easy greetings, partner practice, language quizzes, and self-introductions.
+- A separate reply-language setting that defaults to English, with optional Japanese and Korean replies. Tagalog and Taglish replies are not offered because no suitable free voice is available on the target device.
+- Beginner-friendly Japanese and Korean vocabulary answers that keep the native word, add a pronunciation guide, and explain it in English by default.
 - Multiple dated conversations saved only in the browser's local storage; select an earlier chat to continue it.
 - Push-to-talk speech input that sends when you stop speaking and automatically reads the AI reply.
 - Four illustrated partners with distinct personalities and simple speaking animations.
-- Spoken AI replies and speech recognition follow the selected reply language, with matching device voice choices and partner previews.
+- Spoken AI replies and speech recognition follow the selected reply language, with matching English, Japanese, or Korean device voice choices and partner previews. Tagalog remains available as a text-first practice language.
 - A PWA manifest and service worker that cache the app shell for offline viewing.
 - A small Node.js backend with input checks and a basic per-minute request limit.
 - A sample environment file and automated tests.
@@ -19,7 +20,7 @@ Sending a new message requires internet access and a valid Gemini API key. Offli
 
 Voice features depend on browser support and voices installed on the device. Microphone capture starts only after the learner presses **Start listening**. Press **Stop & send** to submit the recognized words; replies to spoken messages are read aloud automatically. The app saves recognized text, not microphone recordings. The browser's speech service may process audio according to its own terms.
 
-The practice language is the language being learned; **Partner replies in** controls the language used for explanations, speech input, and spoken replies. It starts at Taglish. For Tagalog or Taglish playback, the app automatically chooses a Filipino/Tagalog voice provided by the browser or device when one is available, and it will not offer mismatched voices such as Korean. Windows' built-in voice catalog does not include a Filipino voice. Google Cloud Text-to-Speech lists Filipino voices, but its documentation requires billing to be enabled, even when staying within the free monthly allowance, so this project does not connect to it. See [Google Cloud TTS pricing](https://cloud.google.com/text-to-speech/pricing) and [Microsoft's supported Windows voices](https://support.microsoft.com/en-us/accessibility/windows/narrator/appendix-a-supported-languages-and-voices).
+The practice language is the language being learned; **Partner replies in** controls the language used for explanations, speech input, and spoken replies. It starts at English. Japanese and Korean can be selected when desired. Tagalog remains a text-first practice language, while voice playback and speech input use the selected reply language. No hosted text-to-speech service or billing-dependent voice API is connected.
 
 ## Windows 11 setup
 

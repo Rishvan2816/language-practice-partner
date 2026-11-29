@@ -9,10 +9,8 @@
   "use strict";
 
   const SUPPORTED_LANGUAGES = Object.freeze(["Tagalog", "English", "Japanese", "Korean"]);
-  const REPLY_LANGUAGES = Object.freeze(["Taglish", "Tagalog", "English", "Japanese", "Korean"]);
+  const REPLY_LANGUAGES = Object.freeze(["English", "Japanese", "Korean"]);
   const SPEECH_LOCALES = Object.freeze({
-    Taglish: "fil-PH",
-    Tagalog: "fil-PH",
     English: "en-US",
     Japanese: "ja-JP",
     Korean: "ko-KR",
@@ -94,9 +92,7 @@
       ? targetLocale.toLowerCase().replace(/_/g, "-").split("-")[0]
       : "";
     if (!voiceLanguage || !targetLanguage) return false;
-    return targetLanguage === "fil"
-      ? voiceLanguage === "fil" || voiceLanguage === "tl"
-      : voiceLanguage === targetLanguage;
+    return voiceLanguage === targetLanguage;
   }
 
   function matchingVoices(voices, targetLocale) {

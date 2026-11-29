@@ -9,32 +9,27 @@
     "Travel and directions": "Ask your way around and discover a new place.",
     "Free conversation": "A little bit of everything. Follow the conversation where it goes."
   };
-  const starterPrompts = {
-    Tagalog: {
-      greeting: "Kumusta! Ano ang pangalan mo?",
-      hobby: "Ano ang gusto mong gawin sa libreng oras mo?",
-      recommendation: "Ano ang mairerekomenda mo para sa araw na ito?"
-    },
-    English: {
-      greeting: "Hi! What should I call you?",
-      hobby: "What do you like to do in your free time?",
-      recommendation: "What would you recommend for today?"
-    },
-    Japanese: {
-      greeting: "こんにちは！お名前は何ですか？",
-      hobby: "趣味は何ですか？",
-      recommendation: "今日は何がおすすめですか？"
-    },
-    Korean: {
-      greeting: "안녕하세요! 이름이 뭐예요?",
-      hobby: "여가 시간에 무엇을 하는 것을 좋아해요?",
-      recommendation: "오늘은 무엇을 추천해요?"
-    }
+  const activityHints = {
+    "easy-greetings": "Learn a friendly first phrase with pronunciation and an English meaning.",
+    "partner-practice": "Have a relaxed conversation at your level.",
+    "language-quiz": "Answer one question at a time and get feedback in English.",
+    "self-introductions": "Build a short introduction one detail at a time."
+  };
+  const activityStarters = {
+    "easy-greetings": (language) =>
+      `Help me practice easy greetings in ${language}. Start with one common, beginner-friendly greeting, show how to pronounce it, explain it in English, then wait for my reply.`,
+    "partner-practice": (language, level) =>
+      `Let's practice ${language} together at my ${level} level. Start with one simple question in ${language}, and add a brief English meaning if a beginner might need it.`,
+    "language-quiz": (language, level) =>
+      `Start a short ${language} quiz for my ${level} level. Ask one question and wait for my answer. After I answer, explain the result in English.`,
+    "self-introductions": (language) =>
+      `Help me make a simple self-introduction in ${language}. Ask me one easy question at a time, show a natural phrase with pronunciation and English meaning, and help me put the details together.`
   };
   const partnerSettings = window.PartnerSettings;
   const $ = (selector) => document.querySelector(selector);
   const languageSelect = $("#language");
   const replyLanguageSelect = $("#reply-language");
+  const activitySelect = $("#activity");
   const levelSelect = $("#level");
   const scenarioSelect = $("#scenario");
   const form = $("#chat-form");
@@ -47,6 +42,7 @@
   const connectionLabel = $("#connection-label");
   const installButton = $("#install-button");
   const scenarioHint = $("#scenario-hint");
+  const activityHint = $("#activity-hint");
   const partnerContext = $("#partner-context");
   const historyList = $("#history-list");
   const historyEmpty = $("#history-empty");
@@ -61,7 +57,7 @@
   const speechStopButton = $("#speech-stop");
   const speechTranscript = $("#speech-transcript");
   const speechStatus = $("#speech-status");
-  const starterButtons = [...document.querySelectorAll(".starter-prompt")];
+  const starterButtons = [...document.querySelectorAll(".activity-card")];
   const avatarChoices = partnerSettings.PARTNERS;
   const voicePreferenceKey = "say-something-voice-preferences-v1";
   const DEVICE_DEFAULT_VOICE = "__device_default__";
@@ -97,6 +93,7 @@
   const getSettings = () => ({
     language: languageSelect.value,
     replyLanguage: replyLanguageSelect.value,
+    activity: activitySelect.value,
     level: levelSelect.value,
     scenario: scenarioSelect.value
   });
@@ -217,7 +214,10 @@
       if (partnerSettings.REPLY_LANGUAGES.includes(conversation.settings.replyLanguage)) {
         replyLanguageSelect.value = conversation.settings.replyLanguage;
       } else {
-        replyLanguageSelect.value = "Taglish";
+        replyLanguageSelect.value = "English";
+      }
+      if ([...activitySelect.options].some((option) => option.value === conversation.settings.activity)) {
+        activitySelect.value = conversation.settings.activity;
       }
       if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
         levelSelect.value = conversation.settings.level;
@@ -243,8 +243,9 @@
   function updateSettingsDisplay() {
     partnerContext.textContent = unsupportedActiveLanguage
       ? `${unsupportedActiveLanguage} · saved conversation`
-      : `${getSettings().language} · ${levelSelect.options[levelSelect.selectedIndex].text} · replies in ${getSettings().replyLanguage}`;
+      : `${getSettings().language} · ${levelSelect.options[levelSelect.selectedIndex].text} · ${activitySelect.options[activitySelect.selectedIndex].text}`;
     scenarioHint.textContent = scenarioHints[scenarioSelect.value] || "Choose a scene to get the conversation started.";
+    activityHint.textContent = activityHints[activitySelect.value] || activityHints["partner-practice"];
     languageSelect.disabled = Boolean(unsupportedActiveLanguage);
     input.disabled = Boolean(unsupportedActiveLanguage);
     input.placeholder = unsupportedActiveLanguage
@@ -377,7 +378,7 @@
   }
 
   function speechLocale() {
-    return partnerSettings.SPEECH_LOCALES[getSettings().replyLanguage] || "fil-PH";
+    return partnerSettings.SPEECH_LOCALES[getSettings().replyLanguage] || "en-US";
   }
 
   function configurePartnerImage(image, partnerId) {
@@ -508,11 +509,7 @@
   }
 
   function initializeVoiceControls() {
-    partnerSettings.migrateLegacyVoicePreference(voicePreferences, languageSelect.value);
-    const savedTagalogVoice = partnerSettings.voiceURIForLanguage(voicePreferences, "Tagalog");
-    if (!partnerSettings.voiceURIForLanguage(voicePreferences, "Taglish") && savedTagalogVoice) {
-      partnerSettings.setVoiceURIForLanguage(voicePreferences, "Taglish", savedTagalogVoice);
-    }
+    partnerSettings.migrateLegacyVoicePreference(voicePreferences, replyLanguageSelect.value);
     saveVoicePreferences();
     renderPartnerAvatar();
     if (avatarSelect) avatarSelect.value = voicePreferences.avatar;
@@ -561,8 +558,8 @@
       if (speechStartButton) speechStartButton.hidden = true;
       if (speechStopButton) speechStopButton.hidden = true;
       setSpeechStatus("Speech input is not available in this browser. Type your message below instead.");
-    } else if (["Taglish", "Tagalog"].includes(getSettings().replyLanguage) && !compatibleVoices.length) {
-      setSpeechStatus("Voice controls are ready, but this device has no Filipino/Tagalog voice. The browser default may sound different.");
+    } else if (!compatibleVoices.length) {
+      setSpeechStatus(`Voice controls are ready, but this device has no ${getSettings().replyLanguage} voice. The browser default may sound different.`);
     } else {
       setSpeechStatus("Voice controls are ready. Choose Start listening whenever you want to speak.");
     }
@@ -602,13 +599,11 @@
     const partner = avatarChoices[partnerId];
     if (!partner) return;
     const samples = {
-      Taglish: `Kumusta! Ako si ${partner.label}. Let's practice together, one small step at a time.`,
-      Tagalog: `Kumusta! Ako si ${partner.label}. Magpraktis tayo nang paisa-isang hakbang.`,
       English: `Hi! I'm ${partner.label}. Let's practice together, one small step at a time.`,
       Japanese: `こんにちは！${partner.label}です。一緒に少しずつ練習しましょう。`,
       Korean: `안녕하세요! 저는 ${partner.label}예요. 함께 조금씩 연습해 봐요.`
     };
-    speakText(samples[replyLanguageSelect.value] || samples.Taglish, `${partner.label}'s voice preview`, partnerId);
+    speakText(samples[replyLanguageSelect.value] || samples.English, `${partner.label}'s voice preview`, partnerId);
   }
 
   function speakLatestReply() {
@@ -827,7 +822,7 @@
     return svg;
   }
 
-  function addMessage(role, text, extra = {}) {
+  function addMessage(role, text, extra = {}, shouldFollow = window.ChatScroll.shouldFollow(messageList)) {
     if (welcomeCard?.isConnected) welcomeCard.remove();
     const wrapper = document.createElement("article");
     wrapper.className = `message ${role}`;
@@ -881,12 +876,13 @@
     content.append(meta);
     wrapper.append(avatar, content);
     messageList.append(wrapper);
-    messageList.scrollTop = messageList.scrollHeight;
+    if (shouldFollow) window.ChatScroll.scrollToLatest(messageList);
     refreshSpeechControls();
     return wrapper;
   }
 
   function addTyping() {
+    const shouldFollow = window.ChatScroll.shouldFollow(messageList);
     if (welcomeCard?.isConnected) welcomeCard.remove();
     const wrapper = document.createElement("div");
     wrapper.className = "message";
@@ -902,17 +898,27 @@
     for (let i = 0; i < 3; i++) dots.append(document.createElement("span"));
     wrapper.append(avatar, dots);
     messageList.append(wrapper);
-    messageList.scrollTop = messageList.scrollHeight;
+    if (shouldFollow) window.ChatScroll.scrollToLatest(messageList);
   }
 
-  function renderMessages() {
+  function renderMessages({ scrollToLatest = false } = {}) {
+    const wasFollowing = window.ChatScroll.shouldFollow(messageList);
+    const previousScrollTop = messageList.scrollTop;
     messageList.replaceChildren();
     if (messages.length === 0) {
       messageList.append(welcomeCard);
       refreshSpeechControls();
       return;
     }
-    for (const item of messages) addMessage(item.role, item.text, item);
+    for (const item of messages) addMessage(item.role, item.text, item, false);
+    if (scrollToLatest || wasFollowing) {
+      window.ChatScroll.scrollToLatest(messageList);
+    } else {
+      messageList.scrollTop = Math.min(
+        previousScrollTop,
+        Math.max(0, messageList.scrollHeight - messageList.clientHeight)
+      );
+    }
     refreshSpeechControls();
   }
 
@@ -1086,7 +1092,7 @@
     }
     replyLanguageSelect.value = partnerSettings.REPLY_LANGUAGES.includes(conversation.settings.replyLanguage)
       ? conversation.settings.replyLanguage
-      : "Taglish";
+      : "English";
     populateVoiceSelect();
     if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
       levelSelect.value = conversation.settings.level;
@@ -1094,8 +1100,11 @@
     if ([...scenarioSelect.options].some((option) => option.value === conversation.settings.scenario)) {
       scenarioSelect.value = conversation.settings.scenario;
     }
+    if ([...activitySelect.options].some((option) => option.value === conversation.settings.activity)) {
+      activitySelect.value = conversation.settings.activity;
+    }
 
-    renderMessages();
+    renderMessages({ scrollToLatest: true });
     updateSettingsDisplay();
     hideAlert();
     input.value = "";
@@ -1140,7 +1149,7 @@
   speechStopButton.addEventListener("click", stopVoiceCapture);
   speakLatestButton.addEventListener("click", speakLatestReply);
   stopSpeakingButton.addEventListener("click", () => stopSpeechPlayback());
-  [languageSelect, replyLanguageSelect, levelSelect, scenarioSelect].forEach((select) => {
+  [languageSelect, replyLanguageSelect, activitySelect, levelSelect, scenarioSelect].forEach((select) => {
     select.addEventListener("change", () => {
       if (select === replyLanguageSelect) {
         stopVoiceForConversationChange();
@@ -1162,10 +1171,14 @@
       speakText(speakButton.dataset.speakText, speakButton.dataset.speakLabel);
       return;
     }
-    const promptButton = event.target.closest("[data-prompt]");
-    if (!promptButton || promptButton.disabled) return;
-    const prompt = starterPrompts[getSettings().language]?.[promptButton.dataset.prompt];
-    if (prompt) sendMessage(prompt);
+    const activityButton = event.target.closest("[data-activity]");
+    if (!activityButton || activityButton.disabled) return;
+    const activity = activityButton.dataset.activity;
+    const makeStarter = activityStarters[activity];
+    if (!makeStarter) return;
+    activitySelect.value = activity;
+    updateSettingsDisplay();
+    sendMessage(makeStarter(getSettings().language, getSettings().level));
   });
   window.addEventListener("online", () => {
     hideAlert();

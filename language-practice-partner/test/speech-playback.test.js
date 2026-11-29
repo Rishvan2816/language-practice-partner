@@ -51,7 +51,7 @@ test("partner previews use each partner preset and the selected device voice", (
   }
 });
 
-test("playback falls back to the practice language when a saved device voice is missing", () => {
+test("playback falls back to the selected reply language when a saved device voice is missing", () => {
   const synthesis = createFakeSynthesis();
   const savedVoiceURI = "voice-removed-from-device";
   const availableVoices = [{ voiceURI: "different-device-voice", lang: "en-US" }];

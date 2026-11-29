@@ -54,7 +54,7 @@ test("removed Live API route is no longer exposed", async () => {
   assert.match((await response.json()).error, /route not found/i);
 });
 
-test("chat input accepts only supported languages and rejects invalid settings", () => {
+test("chat input accepts practice languages, reply languages, and activities", () => {
   const base = {
     message: "Hello!",
     language: "English",
@@ -65,30 +65,58 @@ test("chat input accepts only supported languages and rejects invalid settings",
   for (const language of ["Tagalog", "English", "Japanese", "Korean"]) {
     assert.equal(validateChatInput({ ...base, language }).value.language, language);
   }
-  assert.equal(validateChatInput(base).value.replyLanguage, "Taglish");
-  for (const replyLanguage of ["Taglish", "Tagalog", "English", "Japanese", "Korean"]) {
+  assert.equal(validateChatInput(base).value.replyLanguage, "English");
+  assert.equal(validateChatInput(base).value.activity, "partner-practice");
+  for (const replyLanguage of ["English", "Japanese", "Korean"]) {
     assert.equal(validateChatInput({ ...base, replyLanguage }).value.replyLanguage, replyLanguage);
   }
+  for (const replyLanguage of ["Taglish", "Tagalog"]) {
+    assert.match(validateChatInput({ ...base, replyLanguage }).error, /supported reply language/i);
+  }
   assert.match(validateChatInput({ ...base, replyLanguage: "Spanish" }).error, /supported reply language/i);
+  for (const activity of ["easy-greetings", "partner-practice", "language-quiz", "self-introductions"]) {
+    assert.equal(validateChatInput({ ...base, activity }).value.activity, activity);
+  }
+  assert.match(validateChatInput({ ...base, activity: "unknown" }).error, /supported practice activity/i);
   assert.match(validateChatInput({ ...base, language: "Spanish" }).error, /supported language/i);
   assert.match(validateChatInput({ ...base, language: "Klingon" }).error, /supported language/i);
   assert.match(validateChatInput({ ...base, message: "x".repeat(1001) }).error, /1000 characters/i);
   assert.match(validateChatInput({ ...base, partner: "unknown" }).error, /supported practice partner/i);
 });
 
-test("Japanese and Korean vocabulary prompts preserve the target word and explain in Taglish", () => {
+test("Japanese and Korean prompts preserve native script and explain in English", () => {
   for (const language of ["Japanese", "Korean"]) {
     const prompt = createGeminiPrompt({
       language,
-      replyLanguage: "Taglish",
       level: "Beginner",
       scenario: "Free conversation",
     });
     assert.match(prompt, new RegExp(`Practice language \\(the language being learned\\): ${language}`));
-    assert.match(prompt, /Reply and explanation language: Taglish/);
+    assert.match(prompt, /Reply and explanation language: English/);
     assert.match(prompt, /original writing/);
     assert.match(prompt, /romaji for Japanese or romanization for Korean/);
     assert.match(prompt, /Avoid replying entirely in the practice language/);
+  }
+});
+
+test("practice activities each give Gemini a distinct interaction structure", () => {
+  const expectations = [
+    ["easy-greetings", /one common greeting/],
+    ["partner-practice", /natural, supportive conversation/],
+    ["language-quiz", /Ask exactly one question, wait for the learner's answer/],
+    ["self-introductions", /build a short self-introduction one detail at a time/],
+  ];
+  for (const language of ["Tagalog", "English", "Japanese", "Korean"]) {
+    for (const [activity, expected] of expectations) {
+      const prompt = createGeminiPrompt({
+        language,
+        activity,
+        level: "Beginner",
+        scenario: "Meeting someone new",
+      });
+      assert.match(prompt, new RegExp(`Practice language \\(the language being learned\\): ${language}`));
+      assert.match(prompt, expected);
+    }
   }
 });
 
@@ -108,9 +136,9 @@ test("chat proxy sends the key only to Gemini and returns learning feedback", as
             content: {
               parts: [{
                 text: JSON.stringify({
-                  reply: "Kumusta! Taga saan ka?",
-                  correction: "Ako si Ana.",
-                  explanation: "Use ako si when introducing yourself.",
+                  reply: "Hello! How are you?",
+                  correction: "I am Ana.",
+                  explanation: "Use a complete sentence when introducing yourself.",
                 }),
               }],
             },
@@ -128,9 +156,10 @@ test("chat proxy sends the key only to Gemini and returns learning feedback", as
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        message: "Ako si Ana",
+        message: "I am Ana",
         language: "Tagalog",
-        replyLanguage: "Taglish",
+        replyLanguage: "English",
+        activity: "self-introductions",
         level: "Beginner",
         scenario: "Meeting someone new",
         partner: "moss",
@@ -139,14 +168,15 @@ test("chat proxy sends the key only to Gemini and returns learning feedback", as
     });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
-      reply: "Kumusta! Taga saan ka?",
-      correction: "Ako si Ana.",
-      explanation: "Use ako si when introducing yourself.",
+      reply: "Hello! How are you?",
+      correction: "I am Ana.",
+      explanation: "Use a complete sentence when introducing yourself.",
     });
     assert.match(observedUrl, /models\/gemini-3\.5-flash-lite:generateContent$/);
     assert.equal(observedKey, "server-test-key");
     assert.match(observedPrompt, /Practice language \(the language being learned\): Tagalog/);
-    assert.match(observedPrompt, /Reply and explanation language: Taglish/);
+    assert.match(observedPrompt, /Reply and explanation language: English/);
+    assert.match(observedPrompt, /Practice activity: self-introductions/);
     assert.match(observedPrompt, /Moss is thoughtful and unhurried/);
   } finally {
     await new Promise((resolve, reject) => {
@@ -171,6 +201,7 @@ test("voice controls and illustrated avatars are served from the local app shell
     "preview-partner",
     "voice-select",
     "reply-language",
+    "activity",
     "speak-latest",
     "stop-speaking",
     "speech-start",
@@ -183,15 +214,21 @@ test("voice controls and illustrated avatars are served from the local app shell
   }
   assert.match(page, /saves the recognized text, not microphone audio/i);
   assert.match(page, /Stop &amp; send/);
-  assert.match(page, /value="Taglish" selected>Taglish \(default\)/);
-  assert.match(page, /src="\/app\.js\?v=13"/);
-  assert.match(page, /href="\/styles\.css\?v=13"/);
+  assert.match(page, /value="English" selected>English \(default\)/);
+  assert.match(page, /data-activity="easy-greetings"/);
+  assert.match(page, /data-activity="partner-practice"/);
+  assert.match(page, /data-activity="language-quiz"/);
+  assert.match(page, /data-activity="self-introductions"/);
+  assert.match(page, /src="\/app\.js\?v=14"/);
+  assert.match(page, /href="\/styles\.css\?v=14"/);
+  assert.doesNotMatch(page.match(/<select id="reply-language"[\s\S]*?<\/select>/)?.[0] || "", /Tagalog|Taglish/);
   assert.doesNotMatch(page, /live conversation|live-voice|live-audio/i);
   assert.match(page, /value="Tagalog">Tagalog/);
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=13/);
+  assert.match(serviceWorker, /\/app\.js\?v=14/);
+  assert.match(serviceWorker, /\/chat-scroll\.js/);
   assert.doesNotMatch(serviceWorker, /live-audio|v=11/);
   assert.match(serviceWorker, /\/speech-playback\.js/);
   const appScript = await fetch(`${baseUrl}/app.js`).then((response) => response.text());
@@ -205,10 +242,13 @@ test("voice controls and illustrated avatars are served from the local app shell
   assert.match(appScript, /speakReply = false/);
   assert.doesNotMatch(appScript, /api\/live-token|startLiveConversation|LiveAudio/);
   assert.match(appScript, /stopSpeechPlayback/);
-  assert.match(appScript, /Kumusta! Ano ang pangalan mo\?/);
+  assert.match(appScript, /activityStarters/);
   assert.match(appScript, /SPEECH_LOCALES/);
   assert.match(appScript, /replyLanguage: replyLanguageSelect\.value/);
   assert.match(appScript, /SPEECH_LOCALES\[getSettings\(\)\.replyLanguage\]/);
+  assert.match(appScript, /ChatScroll\.shouldFollow/);
+  const scrollScript = await fetch(`${baseUrl}/chat-scroll.js`).then((response) => response.text());
+  assert.match(scrollScript, /FOLLOW_THRESHOLD = 72/);
   const speechPlaybackScript = await fetch(`${baseUrl}/speech-playback.js`).then((response) => response.text());
   assert.match(speechPlaybackScript, /createSpeechPlayback/);
   const styles = await fetch(`${baseUrl}/styles.css`).then((response) => response.text());

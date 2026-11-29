@@ -15,28 +15,30 @@ const {
   voiceURIForLanguage,
 } = require("../public/partner-settings");
 
-test("practice languages and browser speech locales match the supported four", () => {
+test("practice and spoken reply languages stay separate", () => {
   assert.deepEqual(SUPPORTED_LANGUAGES, ["Tagalog", "English", "Japanese", "Korean"]);
-  assert.deepEqual(REPLY_LANGUAGES, ["Taglish", "Tagalog", "English", "Japanese", "Korean"]);
+  assert.deepEqual(REPLY_LANGUAGES, ["English", "Japanese", "Korean"]);
   assert.deepEqual(SPEECH_LOCALES, {
-    Taglish: "fil-PH",
-    Tagalog: "fil-PH",
     English: "en-US",
     Japanese: "ja-JP",
     Korean: "ko-KR",
   });
+  assert.equal(REPLY_LANGUAGES.includes("Tagalog"), false);
+  assert.equal(REPLY_LANGUAGES.includes("Taglish"), false);
 });
 
-test("Tagalog voice selection accepts Filipino locale tags but excludes unrelated voices", () => {
+test("spoken reply voice matching excludes Filipino voices", () => {
   const voices = [
+    { name: "English", lang: "en-US" },
+    { name: "Japanese", lang: "ja-JP" },
+    { name: "Korean", lang: "ko-KR" },
     { name: "Filipino", lang: "fil-PH" },
     { name: "Tagalog", lang: "tl-PH" },
-    { name: "Korean", lang: "ko-KR" },
   ];
-  assert.equal(voiceMatchesLocale("fil_PH", "fil-PH"), true);
-  assert.equal(voiceMatchesLocale("tl-PH", "fil-PH"), true);
-  assert.equal(voiceMatchesLocale("ko-KR", "fil-PH"), false);
-  assert.deepEqual(matchingVoices(voices, "fil-PH"), voices.slice(0, 2));
+  assert.equal(voiceMatchesLocale("en-US", "en-US"), true);
+  assert.equal(voiceMatchesLocale("fil-PH", "en-US"), false);
+  assert.equal(voiceMatchesLocale("tl-PH", "en-US"), false);
+  assert.deepEqual(matchingVoices(voices, "en-US"), voices.slice(0, 1));
 });
 
 test("every partner has a distinct personality and voice delivery preset", () => {
@@ -57,11 +59,12 @@ test("every partner has a distinct personality and voice delivery preset", () =>
 test("device voices are saved and restored independently for each language", () => {
   const preferences = normalizeVoicePreferences({
     avatar: "moss",
-    voicesByLanguage: { Taglish: "voice-tl", English: "voice-en", Japanese: "voice-ja" },
+    voicesByLanguage: { Taglish: "voice-tl", Tagalog: "voice-tl2", English: "voice-en", Japanese: "voice-ja" },
   });
 
   assert.equal(preferences.avatar, "moss");
-  assert.equal(voiceURIForLanguage(preferences, "Taglish"), "voice-tl");
+  assert.equal(voiceURIForLanguage(preferences, "Taglish"), "");
+  assert.equal(voiceURIForLanguage(preferences, "Tagalog"), "");
   assert.equal(voiceURIForLanguage(preferences, "English"), "voice-en");
   assert.equal(voiceURIForLanguage(preferences, "Japanese"), "voice-ja");
   assert.equal(voiceURIForLanguage(preferences, "Korean"), "");
@@ -73,10 +76,12 @@ test("device voices are saved and restored independently for each language", () 
   assert.equal(voiceURIForLanguage(preferences, "English"), "voice-en");
 });
 
-test("Taglish voice settings accept a Filipino device voice", () => {
+test("unsupported Filipino voice settings are discarded", () => {
   const preferences = normalizeVoicePreferences(null);
   setVoiceURIForLanguage(preferences, "Taglish", "filipino-device-voice");
-  assert.equal(voiceURIForLanguage(preferences, "Taglish"), "filipino-device-voice");
+  setVoiceURIForLanguage(preferences, "Tagalog", "tagalog-device-voice");
+  assert.equal(voiceURIForLanguage(preferences, "Taglish"), "");
+  assert.equal(voiceURIForLanguage(preferences, "Tagalog"), "");
 });
 
 test("legacy device voice preference migrates to the active language", () => {

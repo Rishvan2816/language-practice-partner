@@ -80,9 +80,10 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .field select:hover { border-color: #a9b9ad; }
 .scenario-hint { min-height: 34px; margin: -11px 0 0; padding-left: 10px; border-left: 2px solid var(--gold); color: var(--muted); font-size: 11px; line-height: 1.5; }
 .reply-language-hint { margin: -2px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.activity-hint { margin: -2px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
 .session-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 28px; padding: 13px 12px; border-radius: 13px; background: var(--mint); color: #315b4a; font-size: 11px; line-height: 1.5; }
 .session-note svg { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 1px; }
-.conversation { position: relative; display: flex; height: min(750px, calc(100dvh - 145px)); min-height: 540px; flex-direction: column; overflow: hidden; }
+.conversation { position: relative; display: flex; height: min(800px, calc(100dvh - 125px)); min-height: 540px; flex-direction: column; overflow: hidden; }
 .conversation-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 21px 25px; border-bottom: 1px solid var(--line); }
 .partner { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .partner-avatar-stage { display: block; flex: 0 0 auto; width: 48px; height: 48px; overflow: hidden; border: 1px solid rgba(32,53,50,.08); border-radius: 16px; background: #f8e7c2; transform-origin: center bottom; }
@@ -122,15 +123,19 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .note-speak-button:disabled { cursor: not-allowed; opacity: .52; }
 .note-speak-button:focus-visible { outline: 3px solid rgba(230,117,93,.55); outline-offset: 2px; }
 .message-list { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 22px; overflow-y: auto; overscroll-behavior: contain; padding: 27px clamp(18px, 5vw, 66px) 24px; scroll-behavior: smooth; }
-.welcome-card { max-width: 470px; margin: auto; padding: 19px 20px; border: 1px dashed #c8d8ca; border-radius: 17px; background: #f4f8f0; text-align: center; }
-.welcome-symbol { display: grid; place-items: center; width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 50%; background: #e4eddf; color: var(--forest); }
+.welcome-card { max-width: 510px; margin: auto; padding: 14px 16px; border: 1px dashed #c8d8ca; border-radius: 17px; background: #f4f8f0; text-align: center; }
+.welcome-symbol { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 auto 8px; border-radius: 50%; background: #e4eddf; color: var(--forest); }
 .welcome-symbol svg { width: 21px; height: 21px; }
-.welcome-card h2 { margin: 0 0 7px; font-family: var(--font-display); font-size: 22px; font-weight: 600; }
+.welcome-card h2 { margin: 0 0 5px; font-family: var(--font-display); font-size: 21px; font-weight: 600; }
 .welcome-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
-.starter-label { margin: 18px 0 9px; color: #74837b; font-size: 10px; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }
-.starter-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
-.starter-prompt { padding: 7px 10px; border: 1px solid #d7e3d5; border-radius: 999px; background: #fffdf8; color: #365d4f; font-size: 11px; cursor: pointer; }
-.starter-prompt:hover { border-color: #91b39b; background: #edf5ed; }
+.starter-label { margin: 12px 0 7px; color: #74837b; font-size: 10px; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }
+.activity-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.activity-card { display: grid; gap: 4px; min-height: 56px; padding: 8px 10px; border: 1px solid #d7e3d5; border-radius: 12px; background: #fffdf8; color: #365d4f; cursor: pointer; text-align: left; transition: transform .16s ease, border-color .16s ease, background-color .16s ease; }
+.activity-card strong { font-size: 11px; }
+.activity-card span { color: var(--muted); font-size: 10px; line-height: 1.35; }
+.activity-card:hover:not(:disabled) { transform: translateY(-1px); border-color: #91b39b; background: #edf5ed; }
+.activity-card:disabled { cursor: not-allowed; opacity: .55; }
+.activity-card:focus-visible { outline: 3px solid rgba(230,117,93,.55); outline-offset: 2px; }
 .message { display: flex; gap: 10px; align-items: flex-start; animation: arrive .22s ease both; }
 .message.user { flex-direction: row-reverse; }
 .message-avatar { display: grid; flex: 0 0 auto; place-items: center; width: 28px; height: 28px; border-radius: 10px; background: var(--mint); color: var(--forest); }
@@ -174,7 +179,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .app-shell { padding: 20px 20px 25px; }
   .workspace { grid-template-columns: 225px minmax(0, 1fr); gap: 15px; }
   .settings-panel { padding: 21px 16px; }
-  .conversation { height: max(540px, calc(100dvh - 125px)); }
+  .conversation { height: max(540px, calc(100dvh - 105px)); }
   .message-list { padding-inline: 19px; }
   .voice-row { flex-wrap: wrap; }
   .voice-select-wrap { flex: 1 1 100%; }
@@ -207,9 +212,10 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .field select { min-height: 40px; font-size: 12px; }
   .scenario-field { grid-column: 1 / -1; }
   .reply-language-field { grid-column: 1 / -1; }
+  .activity-field { grid-column: 1 / -1; }
   .scenario-hint { display: none; }
   .session-note { display: none; }
-  .conversation { height: max(540px, calc(100dvh - 180px)); border-radius: 18px; }
+  .conversation { height: max(540px, calc(100dvh - 160px)); border-radius: 18px; }
   .conversation-head { padding: 14px 15px; }
   .partner-avatar-stage { width: 40px; height: 40px; border-radius: 13px; }
   .partner-avatar { width: 40px; height: 40px; border-radius: 13px; }
@@ -224,6 +230,9 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .message-content { max-width: 84%; }
   .welcome-card { padding: 16px 13px; }
   .welcome-card h2 { font-size: 20px; }
+  .activity-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .activity-card { min-height: 70px; padding: 9px 8px; }
+  .activity-card strong { font-size: 10px; }
   .composer-wrap { padding: 12px 13px 14px; }
   .composer-hint { font-size: 9px; }
   .app-alert { margin-inline: 13px; }

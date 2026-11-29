@@ -20,6 +20,8 @@ test("migrates the existing single conversation without losing its messages or s
   const storage = createMemoryStorage({
     [Store.LEGACY_KEY]: JSON.stringify({
       language: "Spanish",
+      replyLanguage: "Taglish",
+      activity: "old-mode",
       level: "Intermediate",
       scenario: "At a café",
       messages: [
@@ -33,7 +35,8 @@ test("migrates the existing single conversation without losing its messages or s
   assert.equal(state.conversations.length, 1);
   assert.equal(state.activeId, "legacy-1796034600000");
   assert.equal(state.conversations[0].settings.language, "Spanish");
-  assert.equal(state.conversations[0].settings.replyLanguage, "Taglish");
+  assert.equal(state.conversations[0].settings.replyLanguage, "English");
+  assert.equal(state.conversations[0].settings.activity, "partner-practice");
   assert.equal(state.conversations[0].partner, "sunny");
   assert.deepEqual(
     state.conversations[0].messages.map((item) => item.text),
@@ -68,7 +71,7 @@ test("stores separate conversations and restores the selected conversation", () 
   assert.deepEqual(restored.conversations.map((item) => item.id), ["chat-2", "chat-1"]);
   assert.equal(restored.conversations[1].messages[0].text, "Hello");
   assert.equal(restored.conversations[0].settings.language, "Japanese");
-  assert.equal(restored.conversations[0].settings.replyLanguage, "Taglish");
+  assert.equal(restored.conversations[0].settings.replyLanguage, "English");
   assert.equal(restored.conversations[1].partner, "moss");
   assert.equal(restored.conversations[0].partner, "coco");
 });
@@ -90,7 +93,8 @@ test("saves a partner selection change without changing the conversation content
   assert.equal(restored.partner, "sky");
   assert.deepEqual(restored.settings, {
     language: "Korean",
-    replyLanguage: "Taglish",
+    replyLanguage: "English",
+    activity: "partner-practice",
     level: "Advanced",
     scenario: "At a café",
   });
@@ -99,12 +103,13 @@ test("saves a partner selection change without changing the conversation content
   ]);
 });
 
-test("saves the reply language separately from the practice language", () => {
+test("saves the activity and reply language separately from the practice language", () => {
   const storage = createMemoryStorage();
   const conversation = Store.createConversation(
     {
       language: "Japanese",
-      replyLanguage: "Taglish",
+      replyLanguage: "Korean",
+      activity: "language-quiz",
       level: "Beginner",
       scenario: "Free conversation",
     },
@@ -114,7 +119,8 @@ test("saves the reply language separately from the practice language", () => {
   const restored = Store.load(storage).conversations[0];
 
   assert.equal(restored.settings.language, "Japanese");
-  assert.equal(restored.settings.replyLanguage, "Taglish");
+  assert.equal(restored.settings.replyLanguage, "Korean");
+  assert.equal(restored.settings.activity, "language-quiz");
 });
 
 test("uses the default partner when saved partner data is missing or invalid", () => {

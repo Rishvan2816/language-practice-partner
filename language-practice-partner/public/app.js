@@ -287,18 +287,22 @@
   function loadVoicePreferences() {
     try {
       const saved = JSON.parse(localStorage.getItem(voicePreferenceKey) || "null");
-      return {
-        avatar: avatarChoices[saved?.avatar] ? saved.avatar : "sunny",
-        voiceURI: typeof saved?.voiceURI === "string" ? saved.voiceURI : ""
-      };
+      return partnerSettings.normalizeVoicePreferences(saved);
     } catch {
-      return { avatar: "sunny", voiceURI: "" };
+      return partnerSettings.normalizeVoicePreferences(null);
     }
   }
 
   function saveVoicePreferences() {
     try {
-      localStorage.setItem(voicePreferenceKey, JSON.stringify(voicePreferences));
+      const saved = {
+        avatar: voicePreferences.avatar,
+        voicesByLanguage: voicePreferences.voicesByLanguage,
+      };
+      if (voicePreferences.legacyVoiceURI) {
+        saved.voiceURI = voicePreferences.legacyVoiceURI;
+      }
+      localStorage.setItem(voicePreferenceKey, JSON.stringify(saved));
     } catch {
       setSpeechStatus("Your choices will work for now, but this browser couldn’t save them on this device.", true);
     }
@@ -363,8 +367,12 @@
   }
 
   function findSelectedVoice() {
+    const selectedVoiceURI = partnerSettings.voiceURIForLanguage(
+      voicePreferences,
+      languageSelect.value
+    );
     return availableVoices.find(
-      (voice, index) => deviceVoiceKey(voice, index) === voicePreferences.voiceURI
+      (voice, index) => deviceVoiceKey(voice, index) === selectedVoiceURI
     );
   }
 
@@ -373,7 +381,10 @@
     availableVoices = speechSynthesisSupported
       ? window.speechSynthesis.getVoices()
       : [];
-    const previousChoice = voicePreferences.voiceURI;
+    const previousChoice = partnerSettings.voiceURIForLanguage(
+      voicePreferences,
+      languageSelect.value
+    );
     voiceSelect.replaceChildren();
 
     const defaultOption = document.createElement("option");
@@ -394,10 +405,6 @@
 
     const hasSavedVoice = Boolean(findSelectedVoice());
     voiceSelect.value = hasSavedVoice ? previousChoice : "";
-    if (availableVoices.length > 0 && !hasSavedVoice && previousChoice) {
-      voicePreferences.voiceURI = "";
-      saveVoicePreferences();
-    }
     if (!speechSynthesisSupported) {
       voiceSelect.title = "Spoken replies are not available in this browser. You can still read every reply.";
     } else if (!availableVoices.length) {
@@ -409,6 +416,8 @@
   }
 
   function initializeVoiceControls() {
+    partnerSettings.migrateLegacyVoicePreference(voicePreferences, languageSelect.value);
+    saveVoicePreferences();
     renderPartnerAvatar();
     if (avatarSelect) avatarSelect.value = voicePreferences.avatar;
     populateVoiceSelect();
@@ -946,6 +955,7 @@
     if (!unsupportedActiveLanguage) {
       languageSelect.value = conversation.settings.language;
     }
+    populateVoiceSelect();
     if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
       levelSelect.value = conversation.settings.level;
     }
@@ -986,7 +996,11 @@
   });
   voiceSelect.addEventListener("change", () => {
     stopSpeechPlayback(false);
-    voicePreferences.voiceURI = voiceSelect.value;
+    partnerSettings.setVoiceURIForLanguage(
+      voicePreferences,
+      languageSelect.value,
+      voiceSelect.value
+    );
     saveVoicePreferences();
   });
   previewPartnerButton.addEventListener("click", previewPartnerVoice);
@@ -996,6 +1010,7 @@
   stopSpeakingButton.addEventListener("click", () => stopSpeechPlayback());
   [languageSelect, levelSelect, scenarioSelect].forEach((select) => {
     select.addEventListener("change", () => {
+      if (select === languageSelect) populateVoiceSelect();
       updateSettingsDisplay();
       refreshAvailability();
     });

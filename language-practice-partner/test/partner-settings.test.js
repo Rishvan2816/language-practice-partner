@@ -2,7 +2,15 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { PARTNERS, SPEECH_LOCALES, SUPPORTED_LANGUAGES } = require("../public/partner-settings");
+const {
+  PARTNERS,
+  SPEECH_LOCALES,
+  SUPPORTED_LANGUAGES,
+  migrateLegacyVoicePreference,
+  normalizeVoicePreferences,
+  setVoiceURIForLanguage,
+  voiceURIForLanguage,
+} = require("../public/partner-settings");
 
 test("practice languages and browser speech locales match the supported four", () => {
   assert.deepEqual(SUPPORTED_LANGUAGES, ["Tagalog", "English", "Japanese", "Korean"]);
@@ -27,4 +35,39 @@ test("every partner has a distinct personality and voice delivery preset", () =>
     assert.match(partner.src, /^\/avatars\/.+\.svg$/);
     assert.match(partner.speakingSrc, /^\/avatars\/.+-speaking\.svg$/);
   }
+});
+
+test("device voices are saved and restored independently for each language", () => {
+  const preferences = normalizeVoicePreferences({
+    avatar: "moss",
+    voicesByLanguage: { English: "voice-en", Japanese: "voice-ja" },
+  });
+
+  assert.equal(preferences.avatar, "moss");
+  assert.equal(voiceURIForLanguage(preferences, "English"), "voice-en");
+  assert.equal(voiceURIForLanguage(preferences, "Japanese"), "voice-ja");
+  assert.equal(voiceURIForLanguage(preferences, "Korean"), "");
+
+  setVoiceURIForLanguage(preferences, "Korean", "voice-ko");
+  assert.equal(voiceURIForLanguage(preferences, "Korean"), "voice-ko");
+  setVoiceURIForLanguage(preferences, "Korean", "");
+  assert.equal(voiceURIForLanguage(preferences, "Korean"), "");
+  assert.equal(voiceURIForLanguage(preferences, "English"), "voice-en");
+});
+
+test("legacy device voice preference migrates to the active language", () => {
+  const preferences = normalizeVoicePreferences({ voiceURI: "old-voice" });
+
+  migrateLegacyVoicePreference(preferences, "Japanese");
+
+  assert.equal(voiceURIForLanguage(preferences, "Japanese"), "old-voice");
+  assert.equal(preferences.legacyVoiceURI, "");
+});
+
+test("unavailable language voices remain saved for when the device restores them", () => {
+  const preferences = normalizeVoicePreferences({
+    voicesByLanguage: { Korean: "temporarily-missing-voice" },
+  });
+
+  assert.equal(voiceURIForLanguage(preferences, "Korean"), "temporarily-missing-voice");
 });

@@ -51,12 +51,14 @@ test("partner previews use each partner preset and the selected device voice", (
   }
 });
 
-test("playback uses the practice language when no device voice is selected", () => {
+test("playback falls back to the practice language when a saved device voice is missing", () => {
   const synthesis = createFakeSynthesis();
+  const savedVoiceURI = "voice-removed-from-device";
+  const availableVoices = [{ voiceURI: "different-device-voice", lang: "en-US" }];
   const playback = createSpeechPlayback({
     synthesis,
     Utterance: FakeUtterance,
-    getVoice: () => undefined,
+    getVoice: () => availableVoices.find((voice) => voice.voiceURI === savedVoiceURI),
     getPartner: () => PARTNERS.moss,
     getLocale: () => SPEECH_LOCALES.Japanese,
   });

@@ -54,5 +54,52 @@
     }),
   });
 
-  return { PARTNERS, SPEECH_LOCALES, SUPPORTED_LANGUAGES };
+  function normalizeVoicePreferences(saved) {
+    const voicesByLanguage = {};
+    for (const language of SUPPORTED_LANGUAGES) {
+      const voiceURI = saved?.voicesByLanguage?.[language];
+      if (typeof voiceURI === "string" && voiceURI) {
+        voicesByLanguage[language] = voiceURI;
+      }
+    }
+    return {
+      avatar: PARTNERS[saved?.avatar] ? saved.avatar : "sunny",
+      voicesByLanguage,
+      legacyVoiceURI: typeof saved?.voiceURI === "string" ? saved.voiceURI : "",
+    };
+  }
+
+  function migrateLegacyVoicePreference(preferences, language) {
+    if (
+      SUPPORTED_LANGUAGES.includes(language) &&
+      preferences.legacyVoiceURI &&
+      !preferences.voicesByLanguage[language]
+    ) {
+      preferences.voicesByLanguage[language] = preferences.legacyVoiceURI;
+    }
+    preferences.legacyVoiceURI = "";
+  }
+
+  function voiceURIForLanguage(preferences, language) {
+    return preferences.voicesByLanguage[language] || "";
+  }
+
+  function setVoiceURIForLanguage(preferences, language, voiceURI) {
+    if (!SUPPORTED_LANGUAGES.includes(language)) return;
+    if (typeof voiceURI === "string" && voiceURI) {
+      preferences.voicesByLanguage[language] = voiceURI;
+    } else {
+      delete preferences.voicesByLanguage[language];
+    }
+  }
+
+  return {
+    PARTNERS,
+    SPEECH_LOCALES,
+    SUPPORTED_LANGUAGES,
+    migrateLegacyVoicePreference,
+    normalizeVoicePreferences,
+    setVoiceURIForLanguage,
+    voiceURIForLanguage,
+  };
 });

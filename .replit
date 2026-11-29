@@ -34,5 +34,5 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-SUPABASE_URL = "http://localhost:5000"
+SUPABASE_URL = "https://peoealkfjqmjlkjzrxwu.supabase.co/rest/v1/"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable__3OTGIBe4TDTrqUEC6R8EA_VZ66Ttir"

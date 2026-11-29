@@ -9,6 +9,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
+  <script src="/conversation-store.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -40,6 +41,19 @@
             <p class="settings-copy">Pick a few details, then start wherever feels easy. There’s no perfect way to begin.</p>
           </div>
         </div>
+        <section class="history-section" aria-labelledby="history-title">
+          <div class="history-heading">
+            <div>
+              <p class="eyebrow">Saved on this device</p>
+              <h2 class="history-title" id="history-title">Recent conversations</h2>
+            </div>
+            <button class="history-new-button" id="new-conversation" type="button" aria-label="Start a new conversation" title="Start a new conversation">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <p class="history-empty" id="history-empty">Your conversations will appear here.</p>
+          <div class="history-list" id="history-list" aria-label="Saved conversations"></div>
+        </section>
         <form class="settings-form" id="settings-form">
           <div class="field">
             <label for="language">Practice language</label>
@@ -96,9 +110,9 @@
             </span>
             <span><p class="partner-title">Your practice partner</p><p class="partner-subtitle" id="partner-context">Spanish · Finding my flow</p></span>
           </div>
-          <button class="secondary-button" id="new-session" type="button" title="Clear this conversation and start fresh">
+          <button class="secondary-button" id="new-session" type="button" title="Start a separate conversation">
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.1 8A6.3 6.3 0 0 0 5.2 5.2L3.8 6.7M3.8 6.7V3.9m0 2.8h2.8M3.9 12a6.3 6.3 0 0 0 10.9 2.8l1.4-1.5m0 0v2.8m0-2.8h-2.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            New session
+            New conversation
           </button>
         </header>
         <div class="message-list" id="message-list" role="log" aria-live="polite" aria-relevant="additions text">

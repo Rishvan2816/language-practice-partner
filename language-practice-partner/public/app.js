@@ -1,7 +1,6 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "say-something-session-v1";
   const scenarioHints = {
     "Meeting someone new": "A relaxed first hello, with room to ask each other questions.",
     "At a café": "Choose something to drink, ask what’s good, and enjoy the little details.",
@@ -67,7 +66,11 @@
   const installButton = $("#install-button");
   const scenarioHint = $("#scenario-hint");
   const partnerContext = $("#partner-context");
+  const historyList = $("#history-list");
+  const historyEmpty = $("#history-empty");
   const starterButtons = [...document.querySelectorAll(".starter-prompt")];
+  let conversations = [];
+  let activeConversationId = "";
   let messages = [];
   let busy = false;
   let deferredInstallPrompt = null;
@@ -80,29 +83,110 @@
     scenario: scenarioSelect.value
   });
 
+  function createConversationId() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    return `session-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  function getActiveConversation() {
+    return conversations.find((item) => item.id === activeConversationId) || null;
+  }
+
+  function conversationTitle(conversation) {
+    const firstMessage = conversation.messages.find((item) => item.role === "user");
+    const title = firstMessage?.text.trim().replace(/\s+/g, " ");
+    return title ? title.slice(0, 42) : `${conversation.settings.language} practice`;
+  }
+
+  function formatConversationDate(timestamp) {
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return "Date unavailable";
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short"
+    }).format(date);
+  }
+
+  function renderHistory() {
+    historyList.replaceChildren();
+    const ordered = [...conversations].sort(
+      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+    );
+    historyEmpty.hidden = ordered.length > 0;
+
+    for (const conversation of ordered) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "history-item";
+      button.dataset.conversationId = conversation.id;
+      button.setAttribute(
+        "aria-current",
+        conversation.id === activeConversationId ? "true" : "false"
+      );
+
+      const title = document.createElement("span");
+      title.className = "history-item-title";
+      title.textContent = conversationTitle(conversation);
+
+      const date = document.createElement("time");
+      date.className = "history-item-date";
+      date.dateTime = conversation.createdAt;
+      date.textContent = formatConversationDate(conversation.createdAt);
+
+      button.append(title, date);
+      historyList.append(button);
+    }
+  }
+
   function saveState() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...getSettings(), messages }));
+      const conversation = getActiveConversation();
+      if (!conversation) return;
+      conversation.settings = getSettings();
+      conversation.messages = messages.map((item) => ({
+        role: item.role,
+        text: item.text,
+        ...(item.correction ? { correction: item.correction } : {}),
+        ...(item.explanation ? { explanation: item.explanation } : {})
+      }));
+      conversation.updatedAt = new Date().toISOString();
+      ConversationStore.save(localStorage, {
+        conversations,
+        activeId: activeConversationId
+      });
+      conversations.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+      renderHistory();
     } catch {
       showAlert("This browser couldn’t save the conversation on this device. You can still keep practicing for now.");
     }
   }
 
   function restoreState() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-      if (!saved || typeof saved !== "object") return;
-      if ([...languageSelect.options].some((option) => option.value === saved.language)) languageSelect.value = saved.language;
-      if ([...levelSelect.options].some((option) => option.value === saved.level)) levelSelect.value = saved.level;
-      if ([...scenarioSelect.options].some((option) => option.value === saved.scenario)) scenarioSelect.value = saved.scenario;
-      if (Array.isArray(saved.messages)) {
-        messages = saved.messages.filter((item) =>
-          item && ["user", "model"].includes(item.role) && typeof item.text === "string"
-        ).slice(-80);
-      }
-    } catch {
-      messages = [];
+    const state = ConversationStore.load(localStorage);
+    conversations = state.conversations;
+    activeConversationId = state.activeId;
+    let conversation = getActiveConversation();
+
+    if (!conversation) {
+      conversation = ConversationStore.createConversation(
+        getSettings(),
+        createConversationId()
+      );
+      conversations.unshift(conversation);
+      activeConversationId = conversation.id;
     }
+
+    if ([...languageSelect.options].some((option) => option.value === conversation.settings.language)) {
+      languageSelect.value = conversation.settings.language;
+    }
+    if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
+      levelSelect.value = conversation.settings.level;
+    }
+    if ([...scenarioSelect.options].some((option) => option.value === conversation.settings.scenario)) {
+      scenarioSelect.value = conversation.settings.scenario;
+    }
+    messages = [...conversation.messages];
+    renderHistory();
   }
 
   function updateSettingsDisplay() {
@@ -337,6 +421,56 @@
     refreshAvailability();
   }
 
+  function startNewConversation() {
+    if (busy) {
+      showAlert("Wait for your partner to finish replying before starting a new conversation.");
+      return;
+    }
+    saveState();
+    const conversation = ConversationStore.createConversation(
+      getSettings(),
+      createConversationId()
+    );
+    conversations.unshift(conversation);
+    activeConversationId = conversation.id;
+    messages = [];
+    renderMessages();
+    renderHistory();
+    saveState();
+    hideAlert();
+    input.value = "";
+    resizeInput();
+    input.focus();
+  }
+
+  function openConversation(conversationId) {
+    if (busy) {
+      showAlert("Wait for your partner to finish replying before switching conversations.");
+      return;
+    }
+    const conversation = conversations.find((item) => item.id === conversationId);
+    if (!conversation || conversation.id === activeConversationId) return;
+
+    saveState();
+    activeConversationId = conversation.id;
+    messages = [...conversation.messages];
+    if ([...languageSelect.options].some((option) => option.value === conversation.settings.language)) {
+      languageSelect.value = conversation.settings.language;
+    }
+    if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
+      levelSelect.value = conversation.settings.level;
+    }
+    if ([...scenarioSelect.options].some((option) => option.value === conversation.settings.scenario)) {
+      scenarioSelect.value = conversation.settings.scenario;
+    }
+
+    renderMessages();
+    updateSettingsDisplay();
+    hideAlert();
+    input.value = "";
+    resizeInput();
+  }
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     sendMessage(input.value);
@@ -354,19 +488,11 @@
       refreshAvailability();
     });
   });
-  $("#new-session").addEventListener("click", () => {
-    if (busy) {
-      showAlert("Wait for your partner to finish replying before starting a new session.");
-      return;
-    }
-    if (messages.length && !window.confirm("Clear this conversation from this device and start a new session?")) return;
-    messages = [];
-    saveState();
-    renderMessages();
-    hideAlert();
-    input.value = "";
-    resizeInput();
-    input.focus();
+  $("#new-session").addEventListener("click", startNewConversation);
+  $("#new-conversation").addEventListener("click", startNewConversation);
+  historyList.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-conversation-id]");
+    if (button) openConversation(button.dataset.conversationId);
   });
   messageList.addEventListener("click", (event) => {
     const button = event.target.closest("[data-prompt]");

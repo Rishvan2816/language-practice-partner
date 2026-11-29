@@ -6,7 +6,7 @@ A small, installable Progressive Web App (PWA) for practicing conversations in a
 
 - A responsive chat screen with language, level, and topic choices.
 - Gemini-powered replies, corrections, and short grammar explanations.
-- Conversation history saved only in the browser's local storage.
+- Multiple dated conversations saved only in the browser's local storage; select an earlier chat to continue it.
 - A PWA manifest and service worker that cache the app shell for offline viewing.
 - A small Node.js backend with input checks and a basic per-minute request limit.
 - A sample environment file and automated tests.
@@ -88,6 +88,7 @@ Run the app at `http://localhost:5000` and open it in Chrome or Edge. The browse
 language-practice-partner/
   public/
     app.js                 Browser interactions and local history
+    conversation-store.js  Local conversation collection and legacy migration
     icon-192.png           Install icon (192 x 192)
     icon-512.png           Install icon (512 x 512)
     icon.svg               App icon
@@ -96,6 +97,7 @@ language-practice-partner/
     styles.css             Responsive page styles
     sw.js                  Offline app-shell cache
   test/
+    conversation-store.test.js Local history and migration tests
     server.test.js         Node.js built-in tests
   .env.example             Safe example; contains no real key
   package.json             Start and test commands

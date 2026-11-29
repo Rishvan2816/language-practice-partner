@@ -1,0 +1,97 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const Store = require("../public/conversation-store");
+
+function createMemoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem(key) {
+      return values.has(key) ? values.get(key) : null;
+    },
+    setItem(key, value) {
+      values.set(key, String(value));
+    },
+  };
+}
+
+test("migrates the existing single conversation without losing its messages or settings", () => {
+  const storage = createMemoryStorage({
+    [Store.LEGACY_KEY]: JSON.stringify({
+      language: "Spanish",
+      level: "Intermediate",
+      scenario: "At a café",
+      messages: [
+        { role: "user", text: "Hola" },
+        { role: "model", text: "¡Hola!", correction: "", explanation: "" },
+      ],
+    }),
+  });
+
+  const state = Store.load(storage, () => "2026-11-30T10:30:00.000Z");
+  assert.equal(state.conversations.length, 1);
+  assert.equal(state.activeId, "legacy-1796034600000");
+  assert.equal(state.conversations[0].settings.language, "Spanish");
+  assert.deepEqual(
+    state.conversations[0].messages.map((item) => item.text),
+    ["Hola", "¡Hola!"],
+  );
+
+  Store.save(storage, state);
+  const restored = Store.load(storage, () => "2026-12-01T10:30:00.000Z");
+  assert.equal(restored.conversations.length, 1);
+  assert.equal(restored.conversations[0].createdAt, "2026-11-30T10:30:00.000Z");
+});
+
+test("stores separate conversations and restores the selected conversation", () => {
+  const storage = createMemoryStorage();
+  const first = Store.createConversation(
+    { language: "English", level: "Beginner", scenario: "Meeting someone new" },
+    "chat-1",
+    "2026-11-29T10:00:00.000Z",
+  );
+  first.messages.push({ role: "user", text: "Hello" });
+  const second = Store.createConversation(
+    { language: "Japanese", level: "Intermediate", scenario: "Travel and directions" },
+    "chat-2",
+    "2026-11-30T10:00:00.000Z",
+  );
+
+  Store.save(storage, { conversations: [first, second], activeId: "chat-2" });
+  const restored = Store.load(storage);
+
+  assert.equal(restored.activeId, "chat-2");
+  assert.deepEqual(restored.conversations.map((item) => item.id), ["chat-2", "chat-1"]);
+  assert.equal(restored.conversations[1].messages[0].text, "Hello");
+  assert.equal(restored.conversations[0].settings.language, "Japanese");
+});
+
+test("uses the most recent conversation when a saved active ID is no longer present", () => {
+  const storage = createMemoryStorage({
+    [Store.HISTORY_KEY]: JSON.stringify({
+      version: 1,
+      activeId: "missing",
+      conversations: [
+        {
+          id: "older",
+          createdAt: "2026-11-28T10:00:00.000Z",
+          updatedAt: "2026-11-28T10:00:00.000Z",
+          settings: { language: "English", level: "Beginner", scenario: "On campus" },
+          messages: [],
+        },
+        {
+          id: "newer",
+          createdAt: "2026-11-29T10:00:00.000Z",
+          updatedAt: "2026-11-30T10:00:00.000Z",
+          settings: { language: "French", level: "Advanced", scenario: "At a café" },
+          messages: [],
+        },
+      ],
+    }),
+  });
+
+  const state = Store.load(storage);
+  assert.equal(state.conversations[0].id, "newer");
+  assert.equal(state.activeId, "newer");
+});

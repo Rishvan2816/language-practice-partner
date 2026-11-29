@@ -10,13 +10,16 @@ A small, installable Progressive Web App (PWA) for practicing conversations in a
 - Optional push-to-talk speech input, with a text preview you can edit before sending.
 - Four illustrated partners with distinct personalities and simple speaking animations.
 - Spoken AI replies with per-language device voice choices, partner voice previews, and word-by-word highlighting.
+- Optional real-time voice conversations with streaming microphone input, spoken replies, live captions, and gentle pronunciation/grammar coaching.
 - A PWA manifest and service worker that cache the app shell for offline viewing.
 - A small Node.js backend with input checks and a basic per-minute request limit.
 - A sample environment file and automated tests.
 
 Sending a new message requires internet access and a valid Gemini API key. Offline mode loads the app shell; it does not generate AI replies offline. This project does not create accounts or send conversation history to a database. The current conversation is sent to Google's Gemini API so it can answer. Do not enter passwords, private details, or other sensitive information.
 
-Voice features depend on browser support and voices installed on the device. Microphone capture starts only after the learner presses **Start listening**. This app does not save microphone recordings; the browser's speech-recognition service may process audio according to that browser provider's terms. The recognized text is shown in the message box before sending.
+Voice features depend on browser support and voices installed on the device. Microphone capture starts only after the learner presses **Start listening** or **Start live conversation**. Push-to-talk speech recognition may process audio according to the browser provider's terms. Live mode streams microphone audio to Google's Gemini Live API until the learner stops the session; this app does not save raw audio, but it does save the resulting text transcripts in local conversation history. The Gemini API Free tier is listed as free of charge, has usage limits, and may use submitted content to improve Google's products. If the Google project is on a paid tier, audio input/output can be billed. Check the current Google AI Studio plan and pricing before using Live mode. No billing setting is changed by this app.
+
+Live speech uses the separate `gemini-3.8-live` model; typed chat continues to use `gemini-3.5-flash-lite`. Live API supports Filipino language conversations, but its standard voice presets are not a guarantee of a specific Philippine regional accent. A free Tagalog-capable voice already installed on the computer may be available for non-live browser playback, depending on the device.
 
 ## Windows 11 setup
 
@@ -130,11 +133,13 @@ language-practice-partner/
     icon-512.png           Install icon (512 x 512)
     icon.svg               App icon
     index.html             Main screen
+    live-audio.js          Gemini Live microphone and audio streaming
     manifest.webmanifest   PWA name, colors, and install settings
     styles.css             Responsive page styles
     sw.js                  Offline app-shell cache
   test/
     conversation-store.test.js Local history and migration tests
+    live-audio.test.js     PCM conversion and live-session lifecycle tests
     server.test.js         Node.js built-in tests
   .env.example             Safe example; contains no real key
   package.json             Start and test commands
@@ -162,4 +167,4 @@ The assignment PDF also asks for a presentation, a working HTTPS website link, a
 
 ## Privacy and responsible use
 
-Chat text and dated sessions are kept in this browser's local storage and sent to Gemini when a message is submitted. Voice/avatar choices are also kept locally. The app does not save microphone recordings; browser speech recognition may process the microphone audio according to the browser provider's terms. Review AI corrections before treating them as authoritative; language can vary by region and context.
+Chat text and dated sessions are kept in this browser's local storage and sent to Gemini when a message is submitted. Voice/avatar choices are also kept locally. The app does not save microphone recordings; browser speech recognition may process audio according to the browser provider's terms. Live mode streams microphone audio to Google while active and stores only the resulting chat text locally. Google's Free tier may use submitted content to improve its products; paid-tier API use can be billed. Review AI corrections before treating them as authoritative; language can vary by region and context.

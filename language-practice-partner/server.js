@@ -8,6 +8,7 @@ const { PARTNERS, SUPPORTED_LANGUAGES } = require("./public/partner-settings");
 const APP_DIR = __dirname;
 const PUBLIC_DIR = path.join(APP_DIR, "public");
 const MODEL = "gemini-3.5-flash-lite";
+const LIVE_MODEL = "gemini-3.8-live";
 const MAX_BODY_BYTES = 20 * 1024;
 const MAX_MESSAGE_LENGTH = 1000;
 const RATE_WINDOW_MS = 60 * 1000;
@@ -108,6 +109,44 @@ function validateChatInput(data) {
   };
 }
 
+function validateLiveInput(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return { error: "Choose a supported language and practice partner." };
+  }
+  if (!LANGUAGES.has(data.language)) return { error: "Choose a supported language." };
+  if (!LEVELS.has(data.level)) return { error: "Choose a supported skill level." };
+  if (!SCENARIOS.has(data.scenario)) return { error: "Choose a conversation topic." };
+  const partner = data.partner === undefined ? "sunny" : data.partner;
+  if (!Object.hasOwn(PARTNERS, partner)) return { error: "Choose a supported practice partner." };
+  return { value: { language: data.language, level: data.level, scenario: data.scenario, partner } };
+}
+
+function createLiveSessionConfig({ language, level, scenario, partner = "sunny" }) {
+  const selectedPartner = PARTNERS[partner] || PARTNERS.sunny;
+  const instruction = [
+    "You are a real-time language practice partner for a student. Listen to the learner's actual speech audio, not only a transcript.",
+    `Practice language: ${language}. Learner level: ${level}. Conversation topic: ${scenario}.`,
+    `Partner personality: ${selectedPartner.persona}`,
+    `Speak primarily in ${language}; keep your spoken replies short, warm, and appropriate for the learner's level.`,
+    "After each learner turn, continue the conversation and give at most one brief, kind correction about a clearly audible pronunciation or grammar issue.",
+    "Only give pronunciation feedback when you can hear a specific sound clearly. Describe one useful adjustment simply; never claim a precise accent score or invent an error.",
+    "If there is no clear issue, do not manufacture feedback. Ask one natural follow-up question and let the learner speak again.",
+    "When a grammar explanation is useful, explain it briefly in English, then continue in the practice language.",
+  ].join(" ");
+
+  return {
+    responseModalities: ["AUDIO"],
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
+    speechConfig: {
+      voiceConfig: {
+        prebuiltVoiceConfig: { voiceName: selectedPartner.liveVoice },
+      },
+    },
+    systemInstruction: { parts: [{ text: instruction }] },
+  };
+}
+
 function createGeminiPrompt({ language, level, scenario, partner = "sunny" }) {
   const persona = PARTNERS[partner]?.persona || PARTNERS.sunny.persona;
   return [
@@ -188,7 +227,7 @@ function createServer({
     response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     response.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' wss://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'",
     );
 
     let requestUrl;
@@ -203,6 +242,81 @@ function createServer({
         aiConfigured: Boolean(apiKey && apiKey !== "replace_with_your_key"),
         model: MODEL,
       });
+    }
+
+    if (requestUrl.pathname === "/api/live-token" && request.method === "POST") {
+      const clientAddress = request.socket.remoteAddress || "unknown";
+      if (!allowRequest(clientAddress)) {
+        return sendJson(response, 429, {
+          error: "Please wait a minute before starting another live session.",
+        });
+      }
+      if (!apiKey || apiKey === "replace_with_your_key") {
+        return sendJson(response, 503, {
+          error: "Live voice is not set up. Add the API key to the server's private .env file, then restart the app.",
+        });
+      }
+      if (typeof fetchImpl !== "function") {
+        return sendJson(response, 500, { error: "This Node.js version does not support fetch. Install Node.js 20 or newer." });
+      }
+
+      let rawBody;
+      try {
+        rawBody = await readJsonBody(request);
+      } catch (error) {
+        return sendJson(response, error.statusCode || 400, { error: error.message });
+      }
+      const validated = validateLiveInput(rawBody);
+      if (validated.error) return sendJson(response, 400, { error: validated.error });
+
+      const config = createLiveSessionConfig(validated.value);
+      const requestBody = {
+        uses: 1,
+        expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+        newSessionExpireTime: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        liveConnectConstraints: {
+          model: `models/${LIVE_MODEL}`,
+          config,
+        },
+      };
+
+      try {
+        const tokenResponse = await fetchImpl(
+          "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            body: JSON.stringify(requestBody),
+            signal: AbortSignal.timeout(15_000),
+          },
+        );
+        if (!tokenResponse.ok) {
+          return sendJson(response, tokenResponse.status === 429 ? 429 : 502, {
+            error: tokenResponse.status === 429
+              ? "Gemini Live is busy or the free-tier usage limit was reached. Try again later."
+              : "Gemini Live could not create a session. Check that Live API access is available for this key.",
+          });
+        }
+        const tokenResult = await tokenResponse.json().catch(() => ({}));
+        if (typeof tokenResult.name !== "string" || !tokenResult.name) {
+          return sendJson(response, 502, { error: "Gemini Live returned an invalid session token." });
+        }
+        return sendJson(response, 200, {
+          token: tokenResult.name,
+          model: `models/${LIVE_MODEL}`,
+          config,
+        });
+      } catch (error) {
+        const isTimeout = error.name === "TimeoutError" || error.name === "AbortError";
+        return sendJson(response, 502, {
+          error: isTimeout
+            ? "Gemini Live took too long to prepare a session. Try again."
+            : "Could not reach Gemini Live. Check your internet connection and try again.",
+        });
+      }
     }
 
     if (requestUrl.pathname === "/api/chat" && request.method === "POST") {
@@ -349,10 +463,12 @@ if (require.main === module) {
 }
 
 module.exports = {
+  createLiveSessionConfig,
   createGeminiPrompt,
   createServer,
   extractAiAnswer,
   loadEnvFile,
   normalizeHistory,
+  validateLiveInput,
   validateChatInput,
 };

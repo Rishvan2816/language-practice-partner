@@ -60,6 +60,10 @@
   const speechStopButton = $("#speech-stop");
   const speechTranscript = $("#speech-transcript");
   const speechStatus = $("#speech-status");
+  const liveStartButton = $("#live-start");
+  const liveStopButton = $("#live-stop");
+  const liveStatus = $("#live-status");
+  const liveTranscript = $("#live-transcript");
   const starterButtons = [...document.querySelectorAll(".starter-prompt")];
   const avatarChoices = partnerSettings.PARTNERS;
   const voicePreferenceKey = "say-something-voice-preferences-v1";
@@ -84,12 +88,27 @@
   let unsupportedActiveLanguage = "";
   let availableVoices = [];
   let speechPlayback = null;
+  let liveAudioSession = null;
+  let liveStarting = false;
+  let liveActive = false;
+  let liveRun = 0;
   let activeSpokenWord = null;
+  let liveTranscriptParts = { user: "", model: "" };
   let voicePreferences = loadVoicePreferences();
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const speechAnimation = window.SpeechAnimation.createSpeechAnimation({
     getImages: () => [...document.querySelectorAll("[data-partner-avatar]")],
     isReducedMotion: () => Boolean(reducedMotionQuery?.matches)
+  });
+  liveAudioSession = window.LiveAudio.createLiveAudioSession({
+    onStatus: (message) => setLiveStatus(message),
+    onError: (message) => {
+      setLiveStatus(message, true);
+      if (liveAudioSession?.isActive()) void stopLiveConversation({ showStatus: false });
+    },
+    onTranscript: updateLiveTranscript,
+    onTurnComplete: saveLiveTurn,
+    onSpeaking: (value) => speechAnimation.setSpeaking(value)
   });
 
   const getSettings = () => ({
@@ -237,16 +256,23 @@
       ? `${unsupportedActiveLanguage} · saved conversation`
       : `${getSettings().language} · ${levelSelect.options[levelSelect.selectedIndex].text}`;
     scenarioHint.textContent = scenarioHints[scenarioSelect.value] || "Choose a scene to get the conversation started.";
-    input.placeholder = unsupportedActiveLanguage
-      ? "Start a new conversation to practice…"
-      : `Write a message in ${getSettings().language}…`;
-    languageSelect.disabled = Boolean(unsupportedActiveLanguage);
-    input.disabled = Boolean(unsupportedActiveLanguage);
+    const liveBusy = liveStarting || liveActive;
+    languageSelect.disabled = Boolean(unsupportedActiveLanguage) || liveBusy;
+    levelSelect.disabled = liveBusy;
+    scenarioSelect.disabled = liveBusy;
+    avatarSelect.disabled = liveBusy;
+    input.disabled = Boolean(unsupportedActiveLanguage) || liveBusy;
+    input.placeholder = liveBusy
+      ? "Stop live conversation to return to text…"
+      : unsupportedActiveLanguage
+        ? "Start a new conversation to practice…"
+        : `Write a message in ${getSettings().language}…`;
     historicLanguageWarning.hidden = !unsupportedActiveLanguage;
     historicLanguageWarning.textContent = unsupportedActiveLanguage
       ? `This saved conversation is in ${unsupportedActiveLanguage}, which is no longer supported. Its messages remain readable. Start a new conversation to practice Tagalog, English, Japanese, or Korean.`
       : "";
     saveState();
+    refreshLiveControls();
   }
 
   function showAlert(message) {
@@ -271,18 +297,21 @@
   function refreshAvailability() {
     sendButton.disabled =
       Boolean(unsupportedActiveLanguage) ||
+      liveStarting ||
+      liveActive ||
       busy ||
       !input.value.trim() ||
       !statusChecked ||
       !apiReady ||
       !navigator.onLine;
-    $("#new-session").disabled = busy;
-    $("#new-conversation").disabled = busy;
+    $("#new-session").disabled = busy || liveStarting || liveActive;
+    $("#new-conversation").disabled = busy || liveStarting || liveActive;
     starterButtons.forEach((button) => {
       button.disabled =
-        Boolean(unsupportedActiveLanguage) || busy || !apiReady || !navigator.onLine;
+        Boolean(unsupportedActiveLanguage) || liveStarting || liveActive || busy || !apiReady || !navigator.onLine;
     });
     refreshSpeechControls();
+    refreshLiveControls();
   }
 
   function loadVoicePreferences() {
@@ -313,6 +342,48 @@
     if (!speechStatus) return;
     speechStatus.textContent = message;
     speechStatus.classList.toggle("error", isError);
+  }
+
+  function setLiveStatus(message, isError = false) {
+    if (!liveStatus) return;
+    liveStatus.textContent = message;
+    liveStatus.classList.toggle("error", isError);
+  }
+
+  function updateLiveTranscript({ role, text }) {
+    if (!liveTranscript || !["user", "model"].includes(role)) return;
+    liveTranscriptParts[role] = text || "";
+    const partnerLabel = avatarChoices[voicePreferences.avatar]?.label || "Partner";
+    liveTranscript.textContent = [
+      liveTranscriptParts.user ? `You: ${liveTranscriptParts.user}` : "",
+      liveTranscriptParts.model ? `${partnerLabel}: ${liveTranscriptParts.model}` : ""
+    ].filter(Boolean).join("\n");
+  }
+
+  function saveLiveTurn({ userText, partnerText }) {
+    if (userText) {
+      messages.push({ role: "user", text: userText });
+      addMessage("user", userText);
+    }
+    if (partnerText) {
+      messages.push({ role: "model", text: partnerText });
+      addMessage("model", partnerText);
+    }
+    if (userText || partnerText) saveState();
+    liveTranscriptParts = { user: "", model: "" };
+  }
+
+  function refreshLiveControls() {
+    const liveBusy = liveStarting || liveActive;
+    const unavailable = Boolean(unsupportedActiveLanguage) || busy || !apiReady || !navigator.onLine;
+    if (liveStartButton) liveStartButton.disabled = unavailable || liveBusy;
+    if (liveStopButton) liveStopButton.disabled = !liveBusy;
+    if (voiceSelect) voiceSelect.disabled = liveBusy || !speechSynthesisSupported || availableVoices.length === 0;
+    if (previewPartnerButton) previewPartnerButton.disabled = liveBusy || !speechSynthesisSupported;
+    if (avatarSelect) avatarSelect.disabled = liveBusy;
+    if (languageSelect) languageSelect.disabled = Boolean(unsupportedActiveLanguage) || liveBusy;
+    if (levelSelect) levelSelect.disabled = liveBusy;
+    if (scenarioSelect) scenarioSelect.disabled = liveBusy;
   }
 
   function clearSpokenWordHighlight() {
@@ -390,21 +461,22 @@
   }
 
   function refreshSpeechControls() {
+    const liveBusy = liveStarting || liveActive;
     if (speechStartButton) {
-      speechStartButton.disabled = busy || !recognitionConstructor || listening;
+      speechStartButton.disabled = liveBusy || busy || !recognitionConstructor || listening;
     }
-    if (speechStopButton) speechStopButton.disabled = !listening;
+    if (speechStopButton) speechStopButton.disabled = liveBusy || !listening;
     if (voiceSelect) {
-      voiceSelect.disabled = !speechSynthesisSupported || availableVoices.length === 0;
+      voiceSelect.disabled = liveBusy || !speechSynthesisSupported || availableVoices.length === 0;
     }
-    if (previewPartnerButton) previewPartnerButton.disabled = !speechSynthesisSupported;
+    if (previewPartnerButton) previewPartnerButton.disabled = liveBusy || !speechSynthesisSupported;
     if (speakLatestButton) {
       speakLatestButton.disabled =
-        !speechSynthesisSupported || !messages.some((item) => item.role === "model");
+        liveBusy || !speechSynthesisSupported || !messages.some((item) => item.role === "model");
     }
-    if (stopSpeakingButton) stopSpeakingButton.disabled = !speaking;
+    if (stopSpeakingButton) stopSpeakingButton.disabled = liveBusy || !speaking;
     messageList.querySelectorAll("[data-speak-text]").forEach((button) => {
-      button.disabled = !speechSynthesisSupported;
+      button.disabled = liveBusy || !speechSynthesisSupported;
     });
   }
 
@@ -716,6 +788,82 @@
     }
   }
 
+  async function startLiveConversation() {
+    if (liveStarting || liveActive || busy) return;
+    if (unsupportedActiveLanguage) {
+      setLiveStatus("This saved conversation uses an older language. Start a new conversation to use live voice.", true);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setLiveStatus("Live microphone access is not available here. Use text chat or push-to-talk instead.", true);
+      return;
+    }
+
+    stopVoiceForConversationChange();
+    const run = ++liveRun;
+    liveStarting = true;
+    liveTranscriptParts = { user: "", model: "" };
+    liveTranscript.textContent = "";
+    updateSettingsDisplay();
+    refreshAvailability();
+    setLiveStatus("Preparing a short-lived Gemini Live session…");
+
+    try {
+      const response = await fetch("/api/live-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          ...getSettings(),
+          partner: voicePreferences.avatar
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (run !== liveRun) return;
+      if (!response.ok) {
+        throw new Error(result.error || "Could not prepare live voice. Check the API key and Live API access.");
+      }
+
+      await liveAudioSession.start({
+        token: result.token,
+        model: result.model,
+        config: result.config,
+        history: messages.slice(-12).map(({ role, text }) => ({ role, text }))
+      });
+      if (run !== liveRun) {
+        await liveAudioSession.stop({ notify: false });
+        return;
+      }
+      liveActive = liveAudioSession.isActive();
+      if (!liveActive) {
+        throw new Error("The microphone session did not start. Try again or use text chat.");
+      }
+      setLiveStatus("Connecting. Your microphone will stream to Google during this session.");
+    } catch (error) {
+      if (run === liveRun) setLiveStatus(error.message || "Live voice could not start. Try again or use text chat.", true);
+    } finally {
+      if (run === liveRun) {
+        liveStarting = false;
+        updateSettingsDisplay();
+        refreshAvailability();
+      }
+    }
+  }
+
+  async function stopLiveConversation({ showStatus = true } = {}) {
+    const wasBusy = liveStarting || liveActive;
+    liveRun++;
+    liveStarting = false;
+    liveActive = false;
+    speechAnimation.stop();
+    updateSettingsDisplay();
+    refreshAvailability();
+    if (liveAudioSession?.isActive()) {
+      await liveAudioSession.stop({ notify: showStatus });
+    } else if (showStatus && wasBusy) {
+      setLiveStatus("Live conversation stopped. You can continue by text or start another session.");
+    }
+  }
+
   function stopVoiceForConversationChange() {
     if (listening && recognition) {
       recognitionStopping = true;
@@ -730,6 +878,9 @@
     listening = false;
     updateTranscriptDisplay("");
     stopSpeechPlayback(false);
+    if (liveAudioSession?.isActive() || liveStarting || liveActive) {
+      void stopLiveConversation({ showStatus: false });
+    }
     refreshSpeechControls();
   }
 
@@ -895,7 +1046,7 @@
 
   async function sendMessage(rawText) {
     const text = rawText.trim();
-    if (!text || busy) return;
+    if (!text || busy || liveStarting || liveActive) return;
     if (unsupportedActiveLanguage) {
       showAlert("This saved conversation uses a language that is no longer supported. Start a new conversation to keep practicing.");
       return;
@@ -1069,6 +1220,8 @@
     saveVoicePreferences();
   });
   previewPartnerButton.addEventListener("click", previewPartnerVoice);
+  liveStartButton.addEventListener("click", startLiveConversation);
+  liveStopButton.addEventListener("click", () => void stopLiveConversation());
   speechStartButton.addEventListener("click", startVoiceCapture);
   speechStopButton.addEventListener("click", stopVoiceCapture);
   speakLatestButton.addEventListener("click", speakLatestReply);
@@ -1102,6 +1255,7 @@
     checkStatus();
   });
   window.addEventListener("offline", () => {
+    if (liveStarting || liveActive) void stopLiveConversation({ showStatus: false });
     apiReady = false;
     statusChecked = true;
     setConnection("error", "Offline");
@@ -1112,6 +1266,7 @@
     if (document.hidden) {
       if (listening) stopVoiceCapture();
       if (speaking) stopSpeechPlayback();
+      if (liveStarting || liveActive) void stopLiveConversation();
     }
   });
   window.addEventListener("pagehide", stopVoiceForConversationChange);

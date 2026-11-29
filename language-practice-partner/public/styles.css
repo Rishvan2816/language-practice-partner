@@ -115,6 +115,13 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .speech-status { padding: 8px 10px; border-left: 3px solid var(--gold); border-radius: 0 8px 8px 0; background: #fbf4df; color: #635634; }
 .speech-status.error { border-left-color: var(--coral); background: #fff2ec; color: #914d3c; }
 .speech-transcript { color: var(--forest-dark); overflow-wrap: anywhere; }
+.live-voice-panel { display: grid; grid-column: 1 / -1; gap: 8px; padding: 11px; border: 1px solid #d8e2d6; border-radius: 12px; background: #f3f7f0; }
+.live-voice-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.live-voice-privacy, .live-voice-status, .live-voice-transcript { margin: 0; font-size: 11px; line-height: 1.5; }
+.live-voice-privacy { color: #66736a; }
+.live-voice-status { color: #375c4e; }
+.live-voice-status.error { color: #914d3c; }
+.live-voice-transcript { min-height: 0; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
 .voice-tools button:focus-visible, .voice-tools select:focus-visible { outline: 3px solid rgba(230,117,93,.55); outline-offset: 3px; }
 .note-speak-button { flex: 0 0 auto; padding: 5px 8px; border: 1px solid rgba(49,88,70,.22); border-radius: 7px; background: rgba(255,255,255,.72); color: #36574b; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
 .note-speak-button:hover:not(:disabled) { border-color: #91b39b; background: #fff; }
@@ -218,6 +225,9 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .voice-button { min-height: 44px; flex: 1 1 auto; padding-inline: 9px; }
   .speech-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .speech-privacy, .speech-status, .speech-transcript { font-size: 11px; }
+  .live-voice-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .live-voice-actions .voice-button { min-width: 0; }
+  .live-voice-privacy, .live-voice-status, .live-voice-transcript { font-size: 11px; }
   .message-list { gap: 17px; padding: 20px 13px; }
   .message-content { max-width: 84%; }
   .welcome-card { padding: 16px 13px; }

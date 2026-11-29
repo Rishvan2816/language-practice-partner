@@ -88,6 +88,7 @@
     return `session-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
   }
 
+
   function getActiveConversation() {
     return conversations.find((item) => item.id === activeConversationId) || null;
   }
@@ -154,6 +155,7 @@
         conversations,
         activeId: activeConversationId
       });
+      localStorage.removeItem(ConversationStore.LEGACY_KEY);
       conversations.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
       renderHistory();
     } catch {
@@ -162,31 +164,36 @@
   }
 
   function restoreState() {
-    const state = ConversationStore.load(localStorage);
-    conversations = state.conversations;
-    activeConversationId = state.activeId;
-    let conversation = getActiveConversation();
+    try {
+      const state = ConversationStore.load(localStorage);
+      conversations = state.conversations;
+      activeConversationId = state.activeId;
+      let conversation = getActiveConversation();
 
-    if (!conversation) {
-      conversation = ConversationStore.createConversation(
-        getSettings(),
-        createConversationId()
-      );
-      conversations.unshift(conversation);
+      if (!conversation) {
+        conversation = ConversationStore.createConversation(getSettings(), createConversationId());
+        conversations.unshift(conversation);
+        activeConversationId = conversation.id;
+      }
+
+      if ([...languageSelect.options].some((option) => option.value === conversation.settings.language)) {
+        languageSelect.value = conversation.settings.language;
+      }
+      if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
+        levelSelect.value = conversation.settings.level;
+      }
+      if ([...scenarioSelect.options].some((option) => option.value === conversation.settings.scenario)) {
+        scenarioSelect.value = conversation.settings.scenario;
+      }
+      messages = ConversationStore.cleanMessages(conversation.messages);
+      conversation.messages = messages;
+      renderHistory();
+    } catch {
+      const conversation = ConversationStore.createConversation(getSettings(), createConversationId());
+      conversations = [conversation];
       activeConversationId = conversation.id;
+      messages = [];
     }
-
-    if ([...languageSelect.options].some((option) => option.value === conversation.settings.language)) {
-      languageSelect.value = conversation.settings.language;
-    }
-    if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
-      levelSelect.value = conversation.settings.level;
-    }
-    if ([...scenarioSelect.options].some((option) => option.value === conversation.settings.scenario)) {
-      scenarioSelect.value = conversation.settings.scenario;
-    }
-    messages = [...conversation.messages];
-    renderHistory();
   }
 
   function updateSettingsDisplay() {
@@ -217,6 +224,8 @@
 
   function refreshAvailability() {
     sendButton.disabled = busy || !input.value.trim() || !statusChecked || !apiReady || !navigator.onLine;
+    $("#new-session").disabled = busy;
+    $("#new-conversation").disabled = busy;
     starterButtons.forEach((button) => {
       button.disabled = busy || !apiReady || !navigator.onLine;
     });
@@ -529,6 +538,7 @@
   });
 
   restoreState();
+  renderHistory();
   updateSettingsDisplay();
   renderMessages();
   resizeInput();

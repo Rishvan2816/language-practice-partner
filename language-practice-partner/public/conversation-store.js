@@ -125,5 +125,5 @@
     );
   }
 
-  return { HISTORY_KEY, LEGACY_KEY, createConversation, load, save };
+  return { HISTORY_KEY, LEGACY_KEY, cleanMessages: normalizeMessages, createConversation, load, save };
 });

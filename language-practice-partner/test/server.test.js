@@ -28,6 +28,8 @@ test("status reports that Gemini is not configured without exposing a key", asyn
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     aiConfigured: false,
+    databaseConfigured: false,
+    authConfigured: false,
     model: "gemini-3.5-flash-lite",
   });
 });
@@ -209,6 +211,15 @@ test("voice controls and illustrated avatars are served from the local app shell
     "speech-transcript",
     "speech-status",
     "historic-language-warning",
+    "account-status",
+    "account-form",
+    "account-email",
+    "account-password",
+    "account-sign-in",
+    "account-create",
+    "account-sign-out",
+    "import-device-chats",
+    "progress-summary",
   ]) {
     assert.match(page, new RegExp(`id="${id}"`));
   }
@@ -219,15 +230,16 @@ test("voice controls and illustrated avatars are served from the local app shell
   assert.match(page, /data-activity="partner-practice"/);
   assert.match(page, /data-activity="language-quiz"/);
   assert.match(page, /data-activity="self-introductions"/);
-  assert.match(page, /src="\/app\.js\?v=14"/);
-  assert.match(page, /href="\/styles\.css\?v=14"/);
+  assert.match(page, /src="\/app\.js\?v=15"/);
+  assert.match(page, /href="\/styles\.css\?v=15"/);
   assert.doesNotMatch(page.match(/<select id="reply-language"[\s\S]*?<\/select>/)?.[0] || "", /Tagalog|Taglish/);
   assert.doesNotMatch(page, /live conversation|live-voice|live-audio/i);
   assert.match(page, /value="Tagalog">Tagalog/);
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=14/);
+  assert.match(serviceWorker, /\/app\.js\?v=15/);
+  assert.match(serviceWorker, /\/cloud-store\.js/);
   assert.match(serviceWorker, /\/chat-scroll\.js/);
   assert.doesNotMatch(serviceWorker, /live-audio|v=11/);
   assert.match(serviceWorker, /\/speech-playback\.js/);
@@ -254,7 +266,7 @@ test("voice controls and illustrated avatars are served from the local app shell
   const styles = await fetch(`${baseUrl}/styles.css`).then((response) => response.text());
   assert.match(styles, /\.message-list\s*\{[^}]*min-height:\s*0/s);
   assert.match(styles, /\.conversation\s*\{[^}]*height:\s*min\(/s);
-  for (const asset of ["/app.js", "/styles.css", "/sw.js"]) {
+  for (const asset of ["/app.js", "/styles.css", "/sw.js", "/cloud-store.js"]) {
     const response = await fetch(`${baseUrl}${asset}`);
     assert.equal(response.headers.get("cache-control"), "no-cache");
   }

@@ -46,6 +46,16 @@
   const partnerContext = $("#partner-context");
   const historyList = $("#history-list");
   const historyEmpty = $("#history-empty");
+  const accountStatus = $("#account-status");
+  const accountForm = $("#account-form");
+  const accountActions = $("#account-actions");
+  const accountHint = $("#account-hint");
+  const accountSignInButton = $("#account-sign-in");
+  const accountCreateButton = $("#account-create");
+  const accountSignOutButton = $("#account-sign-out");
+  const importDeviceChatsButton = $("#import-device-chats");
+  const progressSummary = $("#progress-summary");
+  const storageNote = $("#storage-note");
   const avatarSelect = $("#avatar-select");
   const partnerPortrait = $("#partner-portrait");
   const historicLanguageWarning = $("#historic-language-warning");
@@ -86,6 +96,15 @@
   let activeSpokenWord = null;
   let voicePreferences = loadVoicePreferences();
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  let activeStorage = localStorage;
+  let cloudUser = null;
+  let cloudAuthConfigured = false;
+  let databaseReady = false;
+  let deviceConversationsForImport = [];
+  let sharedPracticeContent = new Map();
+  let cloudSaveTimer = null;
+  let cloudSyncInFlight = false;
+  let pendingCloudConversation = null;
   const speechAnimation = window.SpeechAnimation.createSpeechAnimation({
     getImages: () => [...document.querySelectorAll("[data-partner-avatar]")],
     isReducedMotion: () => Boolean(reducedMotionQuery?.matches)
@@ -103,9 +122,294 @@
     partner: voicePreferences.avatar
   });
 
+  function getActivityContent(language = getSettings().language, activity = getSettings().activity) {
+    return sharedPracticeContent.get(`${language}:${activity}`) || null;
+  }
+
+  function getActivityStarter(activity, language, level) {
+    const content = getActivityContent(language, activity);
+    if (content?.starter_prompt) {
+      return content.starter_prompt
+        .replaceAll("{{language}}", language)
+        .replaceAll("{{level}}", level);
+    }
+    return activityStarters[activity]?.(language, level) || "";
+  }
+
+  async function loadSharedPracticeContent() {
+    if (!databaseReady) {
+      sharedPracticeContent = new Map();
+      return;
+    }
+    try {
+      const result = await window.CloudStore.getContent();
+      const items = Array.isArray(result.items) ? result.items : [];
+      sharedPracticeContent = new Map(
+        items.map((item) => [`${item.language}:${item.activity}`, item])
+      );
+      updateSettingsDisplay();
+    } catch (error) {
+      sharedPracticeContent = new Map();
+      if (!cloudUser) {
+        accountStatus.dataset.kind = "error";
+        accountStatus.textContent = "Shared lesson content is not ready. Check that the database setup SQL has been run.";
+      }
+    }
+  }
+
   function createConversationId() {
     if (window.crypto?.randomUUID) return window.crypto.randomUUID();
     return `session-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  function namespaceStorage(storage, namespace) {
+    const prefix = `${namespace}:`;
+    return {
+      getItem(key) {
+        return storage.getItem(`${prefix}${key}`);
+      },
+      setItem(key, value) {
+        storage.setItem(`${prefix}${key}`, value);
+      },
+      removeItem(key) {
+        storage.removeItem(`${prefix}${key}`);
+      },
+    };
+  }
+
+  function setAccountStatus(message, kind = "") {
+    accountStatus.textContent = message;
+    accountStatus.dataset.kind = kind;
+  }
+
+  function updateAccountPanel(configured) {
+    const signedIn = Boolean(cloudUser);
+    accountForm.hidden = signedIn;
+    accountActions.hidden = !signedIn;
+    importDeviceChatsButton.hidden = !signedIn || deviceConversationsForImport.length === 0;
+    accountSignInButton.disabled = !configured || signedIn;
+    accountCreateButton.disabled = !configured || signedIn;
+    accountSignOutButton.disabled = !signedIn;
+    progressSummary.hidden = !signedIn;
+    if (signedIn) {
+      setAccountStatus(`Signed in as ${cloudUser.email}. Your conversations sync to your private account.`, "success");
+      accountHint.textContent = "Your chat text is stored in your account and sent to Gemini when you ask for a reply. Use your own account on shared devices.";
+      storageNote.textContent = "Your saved conversations sync to your private account and stay available on this device.";
+    } else if (configured) {
+      setAccountStatus("Sign in or create an account to keep your chats and progress private across sessions.");
+      accountHint.textContent = "Chats remain on this device until you sign in. The app never stores your password; Supabase handles account sign-in.";
+      storageNote.textContent = "Chats stay on this device until you sign in to sync them privately.";
+    } else {
+      setAccountStatus("Cloud sign-in is not configured yet. Device-only chats still work.");
+      accountHint.textContent = "The hosted setup needs the Supabase project settings and a private session secret before cloud accounts can be used.";
+      storageNote.textContent = "Chats are saved on this device. Cloud sync will be available after the database setup.";
+    }
+  }
+
+  function mergeConversations(first, second) {
+    const byId = new Map();
+    for (const conversation of [...first, ...second]) {
+      const existing = byId.get(conversation.id);
+      if (!existing || Date.parse(conversation.updatedAt) >= Date.parse(existing.updatedAt)) {
+        byId.set(conversation.id, conversation);
+      }
+    }
+    return [...byId.values()].sort(
+      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+    );
+  }
+
+  function renderProgress(items = []) {
+    if (!cloudUser) {
+      progressSummary.hidden = true;
+      return;
+    }
+    const sessions = items.reduce((total, item) => total + Number(item.sessions_started || 0), 0);
+    const messagesSent = items.reduce((total, item) => total + Number(item.messages_sent || 0), 0);
+    progressSummary.hidden = false;
+    progressSummary.textContent = `${sessions} practice ${sessions === 1 ? "session" : "sessions"} · ${messagesSent} messages sent`;
+  }
+
+  async function refreshCloudProgress() {
+    if (!cloudUser) return;
+    const result = await window.CloudStore.getProgress();
+    renderProgress(Array.isArray(result.items) ? result.items : []);
+  }
+
+  function scheduleCloudSave(conversation) {
+    if (!cloudUser || !conversation) return;
+    pendingCloudConversation = conversation;
+    window.clearTimeout(cloudSaveTimer);
+    cloudSaveTimer = window.setTimeout(async () => {
+      if (cloudSyncInFlight || !pendingCloudConversation) return;
+      const nextConversation = pendingCloudConversation;
+      pendingCloudConversation = null;
+      cloudSyncInFlight = true;
+      try {
+        await window.CloudStore.saveConversation(nextConversation);
+        await refreshCloudProgress();
+        setAccountStatus(`Signed in as ${cloudUser.email}. Your conversations are synced.`, "success");
+      } catch (error) {
+        setAccountStatus(error.message || "Cloud sync failed. Your device copy is still saved.", "error");
+      } finally {
+        cloudSyncInFlight = false;
+        if (pendingCloudConversation) scheduleCloudSave(pendingCloudConversation);
+      }
+    }, 800);
+  }
+
+  function redrawConversationState({ scrollToLatest = false } = {}) {
+    const active = getActiveConversation();
+    messages = active ? [...active.messages] : [];
+    if (active) {
+      voicePreferences.avatar = avatarChoices[active.partner] ? active.partner : "sunny";
+      if (partnerSettings.SUPPORTED_LANGUAGES.includes(active.settings.language)) {
+        languageSelect.value = active.settings.language;
+        unsupportedActiveLanguage = "";
+      } else {
+        unsupportedActiveLanguage = active.settings.language;
+      }
+      replyLanguageSelect.value = partnerSettings.REPLY_LANGUAGES.includes(active.settings.replyLanguage)
+        ? active.settings.replyLanguage
+        : "English";
+      if ([...activitySelect.options].some((option) => option.value === active.settings.activity)) {
+        activitySelect.value = active.settings.activity;
+      }
+      if ([...levelSelect.options].some((option) => option.value === active.settings.level)) {
+        levelSelect.value = active.settings.level;
+      }
+      if ([...scenarioSelect.options].some((option) => option.value === active.settings.scenario)) {
+        scenarioSelect.value = active.settings.scenario;
+      }
+      saveVoicePreferences();
+      renderPartnerAvatar();
+      populateVoiceSelect();
+    }
+    renderHistory();
+    updateSettingsDisplay();
+    renderMessages({ scrollToLatest });
+    resizeInput();
+  }
+
+  async function activateCloudUser(user) {
+    const deviceCopies = cloudUser ? [] : [...conversations];
+    if (!cloudUser) deviceConversationsForImport = deviceCopies;
+    cloudUser = { id: user.id, email: user.email || "your account" };
+    activeStorage = namespaceStorage(localStorage, `say-something-user-${user.id}`);
+    const savedAccountState = ConversationStore.load(activeStorage);
+    if (savedAccountState.conversations.length) {
+      restoreState();
+    } else {
+      conversations = [];
+      activeConversationId = "";
+      messages = [];
+    }
+    updateAccountPanel(true);
+
+    const accountLocalCopies = [...conversations];
+    const previousActiveId = activeConversationId;
+    try {
+      const result = await window.CloudStore.getConversations();
+      const remoteCopies = Array.isArray(result.items) ? result.items : [];
+      const remoteById = new Map(remoteCopies.map((item) => [item.id, item]));
+      conversations = mergeConversations(accountLocalCopies, remoteCopies);
+      activeConversationId = conversations.some((item) => item.id === previousActiveId)
+        ? previousActiveId
+        : conversations[0]?.id || "";
+      if (!activeConversationId) {
+        const conversation = ConversationStore.createConversation(
+          getConversationSettings(),
+          createConversationId()
+        );
+        conversations = [conversation];
+        activeConversationId = conversation.id;
+      }
+      ConversationStore.save(activeStorage, {
+        conversations,
+        activeId: activeConversationId,
+      });
+      redrawConversationState({ scrollToLatest: true });
+      const accountCopiesToSync = accountLocalCopies.filter((item) => {
+        const remote = remoteById.get(item.id);
+        return !remote || Date.parse(item.updatedAt) > Date.parse(remote.updatedAt);
+      });
+      if (accountCopiesToSync.length) {
+        await window.CloudStore.importConversations(accountCopiesToSync);
+      }
+      await refreshCloudProgress();
+      updateAccountPanel(true);
+    } catch (error) {
+      setAccountStatus(error.message || "Signed in, but saved conversations could not be loaded.", "error");
+    }
+  }
+
+  async function initializeCloudSession() {
+    try {
+      const result = await window.CloudStore.getSession();
+      updateAccountPanel(result.configured === true);
+      if (result.authenticated && result.user) {
+        await activateCloudUser(result.user);
+      }
+    } catch {
+      updateAccountPanel(false);
+      setAccountStatus("The account service could not be reached. Device-only chats still work.", "error");
+    }
+  }
+
+  async function importDeviceConversations() {
+    if (!cloudUser || deviceConversationsForImport.length === 0) return;
+    const currentById = new Map(conversations.map((item) => [item.id, item]));
+    const importable = deviceConversationsForImport.filter((item) => {
+      const existing = currentById.get(item.id);
+      return !existing || Date.parse(item.updatedAt) > Date.parse(existing.updatedAt);
+    });
+    if (!importable.length) {
+      setAccountStatus("There are no newer device conversations to import.", "success");
+      return;
+    }
+    const confirmed = window.confirm(
+      `Copy ${importable.length} device-only conversation${importable.length === 1 ? "" : "s"} into ${cloudUser.email}'s private account?`
+    );
+    if (!confirmed) return;
+    importDeviceChatsButton.disabled = true;
+    try {
+      await window.CloudStore.importConversations(importable);
+      conversations = mergeConversations(conversations, importable);
+      deviceConversationsForImport = [];
+      ConversationStore.save(activeStorage, { conversations, activeId: activeConversationId });
+      redrawConversationState();
+      await refreshCloudProgress();
+      updateAccountPanel(true);
+      setAccountStatus("Your device conversations were copied to your private account.", "success");
+    } catch (error) {
+      setAccountStatus(error.message || "The device conversations could not be imported.", "error");
+    } finally {
+      importDeviceChatsButton.disabled = false;
+    }
+  }
+
+  async function signOutCloudAccount() {
+    if (!cloudUser) return;
+    accountSignOutButton.disabled = true;
+    window.clearTimeout(cloudSaveTimer);
+    try {
+      if (pendingCloudConversation) {
+        await window.CloudStore.saveConversation(pendingCloudConversation);
+        pendingCloudConversation = null;
+      }
+      await window.CloudStore.signOut();
+    } catch (error) {
+      setAccountStatus(error.message || "Could not sign out. Try again.", "error");
+      accountSignOutButton.disabled = false;
+      return;
+    }
+    cloudUser = null;
+    deviceConversationsForImport = [];
+    activeStorage = localStorage;
+    restoreState();
+    redrawConversationState();
+    updateAccountPanel(true);
+    setAccountStatus("Signed out. Your private cloud conversations remain in your account.", "success");
   }
 
 
@@ -174,13 +478,14 @@
         ...(item.explanation ? { explanation: item.explanation } : {})
       }));
       conversation.updatedAt = new Date().toISOString();
-      ConversationStore.save(localStorage, {
+      ConversationStore.save(activeStorage, {
         conversations,
         activeId: activeConversationId
       });
-      localStorage.removeItem(ConversationStore.LEGACY_KEY);
+      activeStorage.removeItem(ConversationStore.LEGACY_KEY);
       conversations.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
       renderHistory();
+      scheduleCloudSave(conversation);
     } catch {
       showAlert("This browser couldn’t save the conversation on this device. You can still keep practicing for now.");
     }
@@ -188,7 +493,7 @@
 
   function restoreState() {
     try {
-      const state = ConversationStore.load(localStorage);
+      const state = ConversationStore.load(activeStorage);
       conversations = state.conversations;
       activeConversationId = state.activeId;
       let conversation = getActiveConversation();
@@ -245,7 +550,10 @@
       ? `${unsupportedActiveLanguage} · saved conversation`
       : `${getSettings().language} · ${levelSelect.options[levelSelect.selectedIndex].text} · ${activitySelect.options[activitySelect.selectedIndex].text}`;
     scenarioHint.textContent = scenarioHints[scenarioSelect.value] || "Choose a scene to get the conversation started.";
-    activityHint.textContent = activityHints[activitySelect.value] || activityHints["partner-practice"];
+    const sharedContent = getActivityContent();
+    activityHint.textContent = sharedContent?.description
+      || activityHints[activitySelect.value]
+      || activityHints["partner-practice"];
     languageSelect.disabled = Boolean(unsupportedActiveLanguage);
     input.disabled = Boolean(unsupportedActiveLanguage);
     input.placeholder = unsupportedActiveLanguage
@@ -938,6 +1246,10 @@
       const result = await response.json();
       statusChecked = true;
       apiReady = result.aiConfigured === true;
+      databaseReady = result.databaseConfigured === true;
+      cloudAuthConfigured = result.authConfigured === true;
+      updateAccountPanel(cloudAuthConfigured);
+      void loadSharedPracticeContent();
       if (apiReady) {
         setConnection("ready", "Partner is ready");
         hideAlert();
@@ -948,6 +1260,9 @@
     } catch {
       statusChecked = true;
       apiReady = false;
+      databaseReady = false;
+      cloudAuthConfigured = false;
+      updateAccountPanel(false);
       if (!navigator.onLine) {
         setConnection("error", "Offline");
         showAlert("You’re offline. The app shell is available, but sending messages needs an internet connection.");
@@ -957,6 +1272,59 @@
       }
     }
     refreshAvailability();
+  }
+
+  async function signInToCloud(event) {
+    event.preventDefault();
+    if (!cloudAuthConfigured) {
+      setAccountStatus("Cloud sign-in is not configured yet. Device-only chats still work.", "error");
+      return;
+    }
+    const email = $("#account-email").value.trim();
+    const password = $("#account-password").value;
+    accountSignInButton.disabled = true;
+    accountCreateButton.disabled = true;
+    setAccountStatus("Signing in…");
+    try {
+      const result = await window.CloudStore.signIn(email, password);
+      $("#account-password").value = "";
+      await activateCloudUser(result.user);
+    } catch (error) {
+      setAccountStatus(error.message || "Sign-in failed. Check your details and try again.", "error");
+    } finally {
+      accountSignInButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
+      accountCreateButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
+    }
+  }
+
+  async function createCloudAccount() {
+    if (!cloudAuthConfigured) {
+      setAccountStatus("Cloud sign-in is not configured yet. Device-only chats still work.", "error");
+      return;
+    }
+    const email = $("#account-email").value.trim();
+    const password = $("#account-password").value;
+    if (!accountForm.reportValidity()) return;
+    accountSignInButton.disabled = true;
+    accountCreateButton.disabled = true;
+    setAccountStatus("Creating your private account…");
+    try {
+      const result = await window.CloudStore.createAccount(email, password);
+      $("#account-password").value = "";
+      if (result.authenticated && result.user) {
+        await activateCloudUser(result.user);
+      } else {
+        setAccountStatus(
+          result.message || "Check your email to confirm the account, then sign in.",
+          "success"
+        );
+      }
+    } catch (error) {
+      setAccountStatus(error.message || "The account could not be created. Try again.", "error");
+    } finally {
+      accountSignInButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
+      accountCreateButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
+    }
   }
 
   async function sendMessage(rawText, { speakReply = false } = {}) {
@@ -1161,6 +1529,10 @@
   });
   $("#new-session").addEventListener("click", startNewConversation);
   $("#new-conversation").addEventListener("click", startNewConversation);
+  accountForm.addEventListener("submit", signInToCloud);
+  accountCreateButton.addEventListener("click", createCloudAccount);
+  accountSignOutButton.addEventListener("click", signOutCloudAccount);
+  importDeviceChatsButton.addEventListener("click", importDeviceConversations);
   historyList.addEventListener("click", (event) => {
     const button = event.target.closest("[data-conversation-id]");
     if (button) openConversation(button.dataset.conversationId);
@@ -1174,11 +1546,11 @@
     const activityButton = event.target.closest("[data-activity]");
     if (!activityButton || activityButton.disabled) return;
     const activity = activityButton.dataset.activity;
-    const makeStarter = activityStarters[activity];
-    if (!makeStarter) return;
+    const starter = getActivityStarter(activity, getSettings().language, getSettings().level);
+    if (!starter) return;
     activitySelect.value = activity;
     updateSettingsDisplay();
-    sendMessage(makeStarter(getSettings().language, getSettings().level));
+    sendMessage(starter);
   });
   window.addEventListener("online", () => {
     hideAlert();
@@ -1216,12 +1588,14 @@
   });
 
   restoreState();
+  updateAccountPanel(false);
   initializeVoiceControls();
   renderHistory();
   updateSettingsDisplay();
   renderMessages();
   resizeInput();
   checkStatus();
+  void initializeCloudSession();
   if ("serviceWorker" in navigator && window.isSecureContext) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {
       // The app remains usable without an offline cache.

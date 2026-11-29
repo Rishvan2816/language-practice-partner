@@ -8,15 +8,17 @@ A small, installable Progressive Web App (PWA) for practicing conversations in a
 - Four activities in every practice language: easy greetings, partner practice, language quizzes, and self-introductions.
 - A separate reply-language setting that defaults to English, with optional Japanese and Korean replies. Tagalog and Taglish replies are not offered because no suitable free voice is available on the target device.
 - Beginner-friendly Japanese and Korean vocabulary answers that keep the native word, add a pronunciation guide, and explain it in English by default.
-- Multiple dated conversations saved only in the browser's local storage; select an earlier chat to continue it.
+- Multiple dated conversations saved in the browser and, after sign-in, synced to a private Supabase account.
+- Email sign-in, private per-learner conversations, and practice progress protected by database row-level security.
+- Shared practice activity instructions and quiz starters loaded from PostgreSQL.
 - Push-to-talk speech input that sends when you stop speaking and automatically reads the AI reply.
 - Four illustrated partners with distinct personalities and simple speaking animations.
 - Spoken AI replies and speech recognition follow the selected reply language, with matching English, Japanese, or Korean device voice choices and partner previews. Tagalog remains available as a text-first practice language.
 - A PWA manifest and service worker that cache the app shell for offline viewing.
 - A small Node.js backend with input checks and a basic per-minute request limit.
-- A sample environment file and automated tests.
+- Supabase database setup SQL, free-tier Netlify/Render deployment configuration, a sample environment file, and automated tests.
 
-Sending a new message requires internet access and a valid Gemini API key. Offline mode loads the app shell; it does not generate AI replies offline. This project does not create accounts or send conversation history to a database. The current conversation is sent to Google's Gemini API so it can answer. Do not enter passwords, private details, or other sensitive information.
+Sending a new message requires internet access and a valid Gemini API key. Offline mode loads the app shell; it does not generate AI replies offline. Sign in to sync conversations and progress to your Supabase account. Supabase stores the account email and hashed password; the app does not store passwords. Your conversation text is sent to Google's Gemini API when you request a reply. Do not enter private details or sensitive information.
 
 Voice features depend on browser support and voices installed on the device. Microphone capture starts only after the learner presses **Start listening**. Press **Stop & send** to submit the recognized words; replies to spoken messages are read aloud automatically. The app saves recognized text, not microphone recordings. The browser's speech service may process audio according to its own terms.
 
@@ -51,6 +53,17 @@ PowerShell may block the `npm.ps1` script on some computers. Use `npm.cmd` for t
 
 Official API documentation: [Gemini API: generate content](https://ai.google.dev/api/rest/v1/models/generateContent) and [Gemini API quickstart](https://ai.google.dev/gemini-api/docs/quickstart).
 
+### Optional Supabase cloud sync
+
+1. Create a free Supabase project at [supabase.com](https://supabase.com/).
+2. In the Supabase Dashboard, open **SQL Editor**, create a query, paste the contents of `supabase/schema.sql`, and run it. This creates shared lesson rows and learner-owned conversation/progress tables with row-level security.
+3. In **Project Settings → API Keys**, copy the Project URL and the **publishable** key (`sb_publishable_…`). The app also supports the older anon key. Never use a secret or `service_role` key in this app.
+4. In **Authentication → URL Configuration**, set the site URL to your local app while testing (`http://localhost:5000`) and add it to the allowed redirect URLs.
+5. Email sign-up may require confirmation. Supabase handles passwords; the app never stores them. Confirm that the project allows email/password sign-in.
+
+If these settings are not present, the app still works with device-only history; private account sync and database-backed practice starters remain unavailable.
+After signing in, older device-only chats are not uploaded automatically. Use **Import device chats** in the account panel to copy them to the signed-in account.
+
 ### 4. Add your key privately
 
 In PowerShell, run:
@@ -64,10 +77,19 @@ Replace `replace_with_your_key` with your key, save, and close Notepad. The line
 
 ```text
 GEMINI_API_KEY=your_key_goes_here
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_PUBLISHABLE_KEY=your_publishable_key
+SESSION_SECRET=your_long_random_secret
 PORT=5000
 ```
 
-Do not add quotation marks around the key. The `.env` file is ignored by Git.
+Also replace the Supabase placeholders if you want cloud sync. Generate a local session secret with:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Do not add quotation marks around values. Keep `.env` private; it is ignored by Git.
 
 ### 5. Start the app
 
@@ -126,9 +148,12 @@ Run the app at `http://localhost:5000` and open it in Chrome or Edge. The browse
 
 ```text
 language-practice-partner/
+  netlify/
+    functions/api-proxy.mjs Same-origin proxy from Netlify to Render
   public/
-    app.js                 Browser interactions, history, and voice features
+    app.js                 Browser interactions, account sync, history, and voice features
     avatars/               Four original partner illustrations
+    cloud-store.js         Same-origin account and cloud data requests
     conversation-store.js  Local conversation collection and legacy migration
     icon-192.png           Install icon (192 x 192)
     icon-512.png           Install icon (512 x 512)
@@ -141,18 +166,26 @@ language-practice-partner/
     conversation-store.test.js Local history and migration tests
     server.test.js         Node.js built-in tests
   .env.example             Safe example; contains no real key
+  netlify.toml             Static frontend and API proxy configuration
   package.json             Start and test commands
+  render.yaml              Render Node.js service configuration
   server.js                Static web server and Gemini API proxy
+  supabase/schema.sql      Shared content, private data, RLS policies, and seed rows
 ```
 
 No package installation is needed: the backend uses Node.js built-in modules and `fetch`.
 
 ## Hosting and submission checklist
 
-The assignment PDF also asks for a presentation, a working HTTPS website link, and a GitHub repository link. Those are separate from this source ZIP and still need to be prepared by your group.
+The assignment PDF also asks for a presentation, a working HTTPS website link, and a GitHub repository link.
 
-- **GitHub:** Create a private or public repository, upload the project source, and verify `.env` is not included. Only `.env.example` should be committed.
-- **Hosting:** Choose a Node.js host that supports environment variables and HTTPS. Set its start command to `npm start`, set `GEMINI_API_KEY` in the host's private environment-variable settings, and do not upload `.env`. Confirm the hosted site can call Gemini before sharing the URL.
+- **Supabase:** Create a free project, run `supabase/schema.sql`, and copy the Project URL and publishable key. Never use a secret or `service_role` key in this application. The free plan has a 500 MB database and projects may pause after a week of inactivity; check current [Supabase limits](https://supabase.com/pricing).
+- **GitHub:** Create a repository containing the app files, upload the project source, and verify `.env` is not included. Only `.env.example` should be committed.
+- **Render backend:** Connect the repository and create a web service using `render.yaml`. Set `GEMINI_API_KEY`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY` in Render's private environment settings. `SESSION_SECRET` is generated by the blueprint. Never upload `.env`. Free Render services sleep after inactivity, so allow time for the first request to wake up; review [Render's free service limits](https://render.com/docs/free).
+- **Netlify frontend:** Connect the same repository and publish the `public` directory using `netlify.toml`. In the Netlify site environment settings, set `RENDER_API_URL` to the Render service's HTTPS origin (for example, the service URL without a path). The Netlify function forwards `/api/*` to Render while keeping browser requests same-origin.
+- **Supabase redirects:** After Netlify creates the site, set its HTTPS URL as Supabase's Site URL and add it to the allowed redirect URLs so confirmation emails return to the deployed app.
+- **Verify:** Wait for Render to become ready, then test account creation, confirmation/sign-in, chat sync, progress, Gemini responses, and PWA installation over HTTPS before sharing the links.
+- **Free-tier note:** Netlify's Free plan currently has 300 monthly credits. Supabase projects may pause after inactivity and Render free services spin down; these plans suit a small class demo but are not guaranteed always-on hosting.
 - **Public API safety:** The included request limit is a small in-memory safeguard for a class demo, not production abuse protection. Before leaving a public service running, add stronger rate limits and usage monitoring, and restrict or disable it when not in use.
 - **Presentation:** Explain the problem, intended users, core features, PWA/offline behavior, tech stack, Gemini API flow, key security, and a short live demonstration.
 
@@ -166,4 +199,4 @@ The assignment PDF also asks for a presentation, a working HTTPS website link, a
 
 ## Privacy and responsible use
 
-Chat text and dated sessions are kept in this browser's local storage and sent to Gemini when a message is submitted. Voice/avatar choices are also kept locally. The app does not save microphone recordings; browser speech recognition may process audio according to the browser provider's terms. Review AI corrections before treating them as authoritative; language can vary by region and context.
+Chat text and dated sessions are kept in this browser's local storage. After you sign in, your conversations and practice progress are also synced to your private Supabase account, protected by row-level security. Signing out switches back to this device's local history; it does not delete your cloud records. Email and password sign-in is handled by Supabase. Voice/avatar choices stay on this device. The app does not save microphone recordings; browser speech recognition may process audio according to the browser provider's terms. Review AI corrections before treating them as authoritative; language can vary by region and context.

@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const http = require("node:http");
+const crypto = require("node:crypto");
 const path = require("node:path");
 const { PARTNERS, SUPPORTED_LANGUAGES } = require("./public/partner-settings");
 
@@ -9,6 +10,7 @@ const APP_DIR = __dirname;
 const PUBLIC_DIR = path.join(APP_DIR, "public");
 const MODEL = "gemini-3.5-flash-lite";
 const MAX_BODY_BYTES = 20 * 1024;
+const MAX_SYNC_BODY_BYTES = 600 * 1024;
 const MAX_MESSAGE_LENGTH = 1000;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT = 12;
@@ -51,6 +53,8 @@ const MIME_TYPES = {
   ".svg": "image/svg+xml",
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
+const SESSION_COOKIE = "lpp_session";
+const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
 function loadEnvFile(filePath = path.join(APP_DIR, ".env")) {
   if (!fs.existsSync(filePath)) return;
@@ -138,9 +142,12 @@ function createGeminiPrompt({
   level,
   scenario,
   partner = "sunny",
+  databaseGuidance = "",
 }) {
   const persona = PARTNERS[partner]?.persona || PARTNERS.sunny.persona;
-  const activityGuidance = ACTIVITY_GUIDANCE[activity] || ACTIVITY_GUIDANCE["partner-practice"];
+  const activityGuidance = typeof databaseGuidance === "string" && databaseGuidance.trim()
+    ? databaseGuidance.trim()
+    : ACTIVITY_GUIDANCE[activity] || ACTIVITY_GUIDANCE["partner-practice"];
   return [
     "You are a patient, encouraging language conversation partner for a student.",
     `Partner personality: ${persona}`,
@@ -181,11 +188,11 @@ function extractAiAnswer(payload) {
   }
 }
 
-async function readJsonBody(request) {
+async function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
   let body = "";
   for await (const chunk of request) {
     body += chunk;
-    if (Buffer.byteLength(body, "utf8") > MAX_BODY_BYTES) {
+    if (Buffer.byteLength(body, "utf8") > maxBytes) {
       const error = new Error("The request is too large.");
       error.statusCode = 413;
       throw error;
@@ -200,11 +207,302 @@ async function readJsonBody(request) {
   }
 }
 
+function parseCookies(header = "") {
+  return Object.fromEntries(
+    header.split(";").flatMap((part) => {
+      const separator = part.indexOf("=");
+      if (separator < 1) return [];
+      return [[part.slice(0, separator).trim(), part.slice(separator + 1).trim()]];
+    }),
+  );
+}
+
+function encryptSession(session, secret) {
+  const iv = crypto.randomBytes(12);
+  const key = crypto.createHash("sha256").update(secret).digest();
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([
+    cipher.update(JSON.stringify(session), "utf8"),
+    cipher.final(),
+  ]);
+  return [
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    encrypted.toString("base64url"),
+  ].join(".");
+}
+
+function decryptSession(value, secret) {
+  if (!value || !secret) return null;
+  try {
+    const [ivPart, tagPart, dataPart] = value.split(".");
+    if (!ivPart || !tagPart || !dataPart) return null;
+    const key = crypto.createHash("sha256").update(secret).digest();
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(ivPart, "base64url"));
+    decipher.setAuthTag(Buffer.from(tagPart, "base64url"));
+    const decrypted = Buffer.concat([
+      decipher.update(Buffer.from(dataPart, "base64url")),
+      decipher.final(),
+    ]).toString("utf8");
+    const session = JSON.parse(decrypted);
+    if (
+      typeof session.accessToken !== "string" ||
+      typeof session.refreshToken !== "string" ||
+      !Number.isFinite(session.expiresAt)
+    ) return null;
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+function validIsoDate(value, fallback) {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value))
+    ? new Date(value).toISOString()
+    : fallback;
+}
+
+function sanitizeConversation(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const settings = value.settings && typeof value.settings === "object" ? value.settings : {};
+  const id = typeof value.id === "string" ? value.id : "";
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return null;
+  const language = typeof settings.language === "string" && settings.language.length <= 40
+    ? settings.language
+    : "English";
+  const replyLanguage = REPLY_LANGUAGES.has(settings.replyLanguage)
+    ? settings.replyLanguage
+    : "English";
+  const activity = PRACTICE_ACTIVITIES.has(settings.activity)
+    ? settings.activity
+    : "partner-practice";
+  const level = LEVELS.has(settings.level) ? settings.level : "Beginner";
+  const scenario = SCENARIOS.has(settings.scenario) ? settings.scenario : "Free conversation";
+  const partner = Object.hasOwn(PARTNERS, value.partner) ? value.partner : "sunny";
+  const now = new Date().toISOString();
+  const createdAt = validIsoDate(value.createdAt, now);
+  const updatedAt = validIsoDate(value.updatedAt, createdAt);
+  const messages = Array.isArray(value.messages)
+    ? value.messages
+      .slice(-80)
+      .flatMap((message) => {
+        if (
+          !message ||
+          !["user", "model"].includes(message.role) ||
+          typeof message.text !== "string" ||
+          !message.text.trim()
+        ) return [];
+        return [{
+          role: message.role,
+          text: message.text.trim().slice(0, MAX_MESSAGE_LENGTH * 4),
+          ...(typeof message.correction === "string"
+            ? { correction: message.correction.slice(0, 1500) }
+            : {}),
+          ...(typeof message.explanation === "string"
+            ? { explanation: message.explanation.slice(0, 2000) }
+            : {}),
+        }];
+      })
+    : [];
+
+  return {
+    id,
+    createdAt,
+    updatedAt,
+    settings: { language, replyLanguage, activity, level, scenario },
+    partner,
+    messages,
+  };
+}
+
 function createServer({
   apiKey = process.env.GEMINI_API_KEY || "",
   fetchImpl = globalThis.fetch,
+  supabaseUrl = process.env.SUPABASE_URL || "",
+  supabaseApiKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "",
+  sessionSecret = process.env.SESSION_SECRET || "",
+  supabaseFetchImpl = globalThis.fetch,
+  production = process.env.NODE_ENV === "production",
 } = {}) {
   const requestCounts = new Map();
+  let normalizedSupabaseUrl = "";
+  try {
+    const parsedSupabaseUrl = new URL(supabaseUrl);
+    if (
+      parsedSupabaseUrl.protocol === "https:" ||
+      (parsedSupabaseUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsedSupabaseUrl.hostname))
+    ) {
+      normalizedSupabaseUrl = parsedSupabaseUrl.origin;
+    }
+  } catch {
+    // Missing or invalid provider configuration is reported through /api/status.
+  }
+  const supabaseConfigured = Boolean(
+    normalizedSupabaseUrl &&
+    !normalizedSupabaseUrl.includes("your-project") &&
+    supabaseApiKey &&
+    supabaseApiKey !== "replace_with_publishable_key" &&
+    typeof supabaseFetchImpl === "function",
+  );
+  const authConfigured = Boolean(
+    supabaseConfigured &&
+    sessionSecret.length >= 32 &&
+    sessionSecret !== "replace_with_a_long_random_secret",
+  );
+
+  function isSecureRequest(request) {
+    return production || request.headers["x-forwarded-proto"] === "https" || Boolean(request.socket.encrypted);
+  }
+
+  async function callSupabase(pathname, {
+    method = "GET",
+    body,
+    accessToken = "",
+    prefer = "",
+  } = {}) {
+    const headers = {
+      apikey: supabaseApiKey,
+      Accept: "application/json",
+    };
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (prefer) headers.Prefer = prefer;
+    const response = await supabaseFetchImpl(`${normalizedSupabaseUrl}${pathname}`, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const text = await response.text().catch(() => "");
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+    }
+    return { ok: response.ok, status: response.status, data };
+  }
+
+  function setSessionCookie(response, request, session) {
+    response.setHeader(
+      "Set-Cookie",
+      `${SESSION_COOKIE}=${encryptSession(session, sessionSecret)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE_SECONDS}${isSecureRequest(request) ? "; Secure" : ""}`,
+    );
+  }
+
+  function expireSessionCookie(response, request) {
+    response.setHeader(
+      "Set-Cookie",
+      `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isSecureRequest(request) ? "; Secure" : ""}`,
+    );
+  }
+
+  async function issueSupabaseSession(response, request, data) {
+    if (
+      !data ||
+      typeof data.access_token !== "string" ||
+      typeof data.refresh_token !== "string"
+    ) return null;
+    const session = {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token,
+      expiresAt: Date.now() + Math.max(60, Number(data.expires_in) || 3600) * 1000,
+    };
+    const userResult = await callSupabase("/auth/v1/user", { accessToken: session.accessToken });
+    if (!userResult.ok || !userResult.data || typeof userResult.data.id !== "string") return null;
+    setSessionCookie(response, request, session);
+    return userResult.data;
+  }
+
+  async function authenticatedUser(request, response) {
+    if (!authConfigured) return { error: "Private account sync is not configured yet.", status: 503 };
+    const encrypted = parseCookies(request.headers.cookie)[SESSION_COOKIE];
+    let session = decryptSession(encrypted, sessionSecret);
+    if (!session) return { error: "Please sign in to continue.", status: 401 };
+
+    if (session.expiresAt <= Date.now() + 60_000) {
+      let refreshed;
+      try {
+        refreshed = await callSupabase("/auth/v1/token?grant_type=refresh_token", {
+          method: "POST",
+          body: { refresh_token: session.refreshToken },
+        });
+      } catch {
+        refreshed = { ok: false };
+      }
+      if (!refreshed.ok || !refreshed.data?.access_token || !refreshed.data?.refresh_token) {
+        expireSessionCookie(response, request);
+        return { error: "Your sign-in expired. Please sign in again.", status: 401 };
+      }
+      session = {
+        accessToken: refreshed.data.access_token,
+        refreshToken: refreshed.data.refresh_token,
+        expiresAt: Date.now() + Math.max(60, Number(refreshed.data.expires_in) || 3600) * 1000,
+      };
+      setSessionCookie(response, request, session);
+    }
+
+    let userResult;
+    try {
+      userResult = await callSupabase("/auth/v1/user", { accessToken: session.accessToken });
+    } catch {
+      return { error: "Could not check your sign-in. Please try again.", status: 502 };
+    }
+    if (!userResult.ok || !userResult.data || typeof userResult.data.id !== "string") {
+      expireSessionCookie(response, request);
+      return { error: "Your sign-in is no longer valid. Please sign in again.", status: 401 };
+    }
+    return { user: userResult.data, accessToken: session.accessToken };
+  }
+
+  async function refreshProgress(userId, accessToken) {
+    const conversationsResult = await callSupabase(
+      "/rest/v1/conversations?select=payload",
+      { accessToken },
+    );
+    if (!conversationsResult.ok || !Array.isArray(conversationsResult.data)) return false;
+    const progress = new Map();
+    for (const row of conversationsResult.data) {
+      const settings = row.payload?.settings || {};
+      const language = typeof settings.language === "string" ? settings.language : "English";
+      if (!LANGUAGES.has(language)) continue;
+      const activity = PRACTICE_ACTIVITIES.has(settings.activity)
+        ? settings.activity
+        : "partner-practice";
+      const key = `${language}:${activity}`;
+      const entry = progress.get(key) || {
+        user_id: userId,
+        language,
+        activity,
+        sessions_started: 0,
+        messages_sent: 0,
+        updated_at: new Date().toISOString(),
+      };
+      entry.sessions_started += 1;
+      entry.messages_sent += Array.isArray(row.payload?.messages)
+        ? row.payload.messages.filter((message) => message?.role === "user").length
+        : 0;
+      progress.set(key, entry);
+    }
+    const rows = [...progress.values()];
+    if (!rows.length) return true;
+    try {
+      const upsert = await callSupabase(
+        "/rest/v1/learner_progress?on_conflict=user_id,language,activity",
+        {
+          method: "POST",
+          accessToken,
+          prefer: "resolution=merge-duplicates,return=minimal",
+          body: rows,
+        },
+      );
+      return upsert.ok;
+    } catch {
+      return false;
+    }
+  }
 
   function allowRequest(clientAddress) {
     const now = Date.now();
@@ -225,6 +523,9 @@ function createServer({
       "Content-Security-Policy",
       "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'",
     );
+    if (isSecureRequest(request)) {
+      response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
 
     let requestUrl;
     try {
@@ -236,8 +537,267 @@ function createServer({
     if (requestUrl.pathname === "/api/status" && request.method === "GET") {
       return sendJson(response, 200, {
         aiConfigured: Boolean(apiKey && apiKey !== "replace_with_your_key"),
+        databaseConfigured: supabaseConfigured,
+        authConfigured,
         model: MODEL,
       });
+    }
+
+    if (requestUrl.pathname === "/api/auth/session" && request.method === "GET") {
+      if (!authConfigured) {
+        return sendJson(response, 200, { configured: false, authenticated: false });
+      }
+      const session = await authenticatedUser(request, response);
+      if (!session.user) {
+        return sendJson(response, 200, { configured: true, authenticated: false });
+      }
+      return sendJson(response, 200, {
+        configured: true,
+        authenticated: true,
+        user: {
+          id: session.user.id,
+          email: session.user.email || "",
+        },
+      });
+    }
+
+    if (
+      requestUrl.pathname === "/api/auth/register" &&
+      request.method === "POST"
+    ) {
+      if (!authConfigured) {
+        return sendJson(response, 503, {
+          error: "Private accounts need Supabase settings and a long session secret before they can be used.",
+        });
+      }
+      let body;
+      try {
+        body = await readJsonBody(request);
+      } catch (error) {
+        return sendJson(response, error.statusCode || 400, { error: error.message });
+      }
+      const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+      const password = typeof body?.password === "string" ? body.password : "";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 128) {
+        return sendJson(response, 400, {
+          error: "Enter a valid email address and a password between 8 and 128 characters.",
+        });
+      }
+      try {
+        const result = await callSupabase("/auth/v1/signup", {
+          method: "POST",
+          body: { email, password },
+        });
+        if (!result.ok) {
+          return sendJson(response, 400, {
+            error: "The account could not be created. Check the email and password, then try again.",
+          });
+        }
+        const user = await issueSupabaseSession(response, request, result.data);
+        if (user) {
+          return sendJson(response, 201, {
+            authenticated: true,
+            user: { id: user.id, email: user.email || email },
+          });
+        }
+        return sendJson(response, 202, {
+          authenticated: false,
+          requiresEmailConfirmation: true,
+          message: "Check your email to confirm the account, then sign in.",
+        });
+      } catch {
+        return sendJson(response, 502, { error: "Supabase could not be reached. Try again shortly." });
+      }
+    }
+
+    if (requestUrl.pathname === "/api/auth/login" && request.method === "POST") {
+      if (!authConfigured) {
+        return sendJson(response, 503, {
+          error: "Private accounts need Supabase settings and a long session secret before they can be used.",
+        });
+      }
+      let body;
+      try {
+        body = await readJsonBody(request);
+      } catch (error) {
+        return sendJson(response, error.statusCode || 400, { error: error.message });
+      }
+      const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+      const password = typeof body?.password === "string" ? body.password : "";
+      if (!email || !password || password.length > 128) {
+        return sendJson(response, 400, { error: "Enter your email address and password." });
+      }
+      try {
+        const result = await callSupabase("/auth/v1/token?grant_type=password", {
+          method: "POST",
+          body: { email, password },
+        });
+        if (!result.ok) {
+          return sendJson(response, 401, {
+            error: "Sign-in failed. Check your email and password, and confirm your email if required.",
+          });
+        }
+        const user = await issueSupabaseSession(response, request, result.data);
+        if (!user) return sendJson(response, 502, { error: "Supabase returned an invalid sign-in session." });
+        return sendJson(response, 200, {
+          authenticated: true,
+          user: { id: user.id, email: user.email || email },
+        });
+      } catch {
+        return sendJson(response, 502, { error: "Supabase could not be reached. Try again shortly." });
+      }
+    }
+
+    if (requestUrl.pathname === "/api/auth/logout" && request.method === "POST") {
+      const encrypted = parseCookies(request.headers.cookie)[SESSION_COOKIE];
+      const session = decryptSession(encrypted, sessionSecret);
+      if (session && supabaseConfigured) {
+        try {
+          await callSupabase("/auth/v1/logout", {
+            method: "POST",
+            accessToken: session.accessToken,
+          });
+        } catch {
+          // The local encrypted session is still cleared even if revocation is offline.
+        }
+      }
+      expireSessionCookie(response, request);
+      return sendJson(response, 200, { signedOut: true });
+    }
+
+    if (requestUrl.pathname === "/api/content" && request.method === "GET") {
+      if (!supabaseConfigured) {
+        return sendJson(response, 503, { error: "Shared practice content needs database settings." });
+      }
+      try {
+        const content = await callSupabase(
+          "/rest/v1/practice_content?select=id,language,activity,title,description,starter_prompt,guidance&order=language.asc,activity.asc",
+        );
+        if (!content.ok || !Array.isArray(content.data)) {
+          return sendJson(response, 503, {
+            error: "Shared practice content is not ready. Run the supplied database setup SQL first.",
+          });
+        }
+        return sendJson(response, 200, { items: content.data });
+      } catch {
+        return sendJson(response, 502, { error: "Could not load shared practice content. Try again shortly." });
+      }
+    }
+
+    if (requestUrl.pathname === "/api/conversations" && request.method === "GET") {
+      const auth = await authenticatedUser(request, response);
+      if (!auth.user) return sendJson(response, auth.status, { error: auth.error });
+      try {
+        const result = await callSupabase(
+          "/rest/v1/conversations?select=id,payload,created_at,updated_at&order=updated_at.desc",
+          { accessToken: auth.accessToken },
+        );
+        if (!result.ok || !Array.isArray(result.data)) {
+          return sendJson(response, 503, { error: "Could not load your saved conversations." });
+        }
+        return sendJson(response, 200, {
+          items: result.data.map((row) => sanitizeConversation(row.payload)).filter(Boolean),
+        });
+      } catch {
+        return sendJson(response, 502, { error: "Could not reach the saved conversation database." });
+      }
+    }
+
+    if (requestUrl.pathname === "/api/conversations" && request.method === "PUT") {
+      const auth = await authenticatedUser(request, response);
+      if (!auth.user) return sendJson(response, auth.status, { error: auth.error });
+      let body;
+      try {
+        body = await readJsonBody(request, MAX_SYNC_BODY_BYTES);
+      } catch (error) {
+        return sendJson(response, error.statusCode || 400, { error: error.message });
+      }
+      const conversation = sanitizeConversation(body?.conversation);
+      if (!conversation) {
+        return sendJson(response, 400, { error: "Send one valid conversation to save." });
+      }
+      try {
+        const saved = await callSupabase("/rest/v1/conversations?on_conflict=id", {
+          method: "POST",
+          accessToken: auth.accessToken,
+          prefer: "resolution=merge-duplicates,return=minimal",
+          body: [{
+            id: conversation.id,
+            created_at: conversation.createdAt,
+            updated_at: conversation.updatedAt,
+            payload: conversation,
+          }],
+        });
+        if (!saved.ok) {
+          return sendJson(response, 503, { error: "Your conversation could not be saved to the database." });
+        }
+        if (!await refreshProgress(auth.user.id, auth.accessToken)) {
+          return sendJson(response, 503, {
+            error: "Your conversation was saved, but the progress summary could not be updated.",
+          });
+        }
+        return sendJson(response, 200, { saved: true });
+      } catch {
+        return sendJson(response, 502, { error: "Could not reach the saved conversation database." });
+      }
+    }
+
+    if (requestUrl.pathname === "/api/conversations/import" && request.method === "POST") {
+      const auth = await authenticatedUser(request, response);
+      if (!auth.user) return sendJson(response, auth.status, { error: auth.error });
+      let body;
+      try {
+        body = await readJsonBody(request, MAX_SYNC_BODY_BYTES);
+      } catch (error) {
+        return sendJson(response, error.statusCode || 400, { error: error.message });
+      }
+      if (!Array.isArray(body?.conversations) || body.conversations.length > 50) {
+        return sendJson(response, 400, { error: "Choose up to 50 conversations to import at once." });
+      }
+      const conversations = body.conversations.map(sanitizeConversation);
+      if (conversations.some((conversation) => !conversation)) {
+        return sendJson(response, 400, { error: "One or more conversations could not be imported." });
+      }
+      if (!conversations.length) return sendJson(response, 200, { imported: 0 });
+      try {
+        const saved = await callSupabase("/rest/v1/conversations?on_conflict=id", {
+          method: "POST",
+          accessToken: auth.accessToken,
+          prefer: "resolution=merge-duplicates,return=minimal",
+          body: conversations.map((conversation) => ({
+            id: conversation.id,
+            created_at: conversation.createdAt,
+            updated_at: conversation.updatedAt,
+            payload: conversation,
+          })),
+        });
+        if (!saved.ok) {
+          return sendJson(response, 503, { error: "The device conversations could not be imported." });
+        }
+        if (!await refreshProgress(auth.user.id, auth.accessToken)) {
+          return sendJson(response, 503, { error: "The chats were imported, but progress could not be refreshed." });
+        }
+        return sendJson(response, 200, { imported: conversations.length });
+      } catch {
+        return sendJson(response, 502, { error: "Could not reach the saved conversation database." });
+      }
+    }
+
+    if (requestUrl.pathname === "/api/progress" && request.method === "GET") {
+      const auth = await authenticatedUser(request, response);
+      if (!auth.user) return sendJson(response, auth.status, { error: auth.error });
+      try {
+        const result = await callSupabase(
+          "/rest/v1/learner_progress?select=language,activity,sessions_started,messages_sent,updated_at&order=updated_at.desc",
+          { accessToken: auth.accessToken },
+        );
+        if (!result.ok || !Array.isArray(result.data)) {
+          return sendJson(response, 503, { error: "Could not load your practice progress." });
+        }
+        return sendJson(response, 200, { items: result.data });
+      } catch {
+        return sendJson(response, 502, { error: "Could not reach the practice progress database." });
+      }
     }
 
     if (requestUrl.pathname === "/api/chat" && request.method === "POST") {
@@ -266,12 +826,34 @@ function createServer({
       const validated = validateChatInput(rawBody);
       if (validated.error) return sendJson(response, 400, { error: validated.error });
       const input = validated.value;
+      let databaseGuidance = "";
+      if (supabaseConfigured) {
+        const contentQuery = new URLSearchParams({
+          select: "guidance",
+          language: `eq.${input.language}`,
+          activity: `eq.${input.activity}`,
+          limit: "1",
+        });
+        try {
+          const contentResult = await callSupabase(
+            `/rest/v1/practice_content?${contentQuery.toString()}`,
+          );
+          if (!contentResult.ok || !Array.isArray(contentResult.data) || !contentResult.data[0]) {
+            return sendJson(response, 503, {
+              error: "The selected practice activity is missing from the database. Run the supplied setup SQL, then try again.",
+            });
+          }
+          databaseGuidance = contentResult.data[0].guidance || "";
+        } catch {
+          return sendJson(response, 502, { error: "Could not load the practice activity from the database." });
+        }
+      }
       const contents = [
         ...input.history,
         { role: "user", parts: [{ text: input.message }] },
       ];
       const body = {
-        systemInstruction: { parts: [{ text: createGeminiPrompt(input) }] },
+        systemInstruction: { parts: [{ text: createGeminiPrompt({ ...input, databaseGuidance }) }] },
         contents,
         generationConfig: {
           responseMimeType: "application/json",
@@ -389,5 +971,6 @@ module.exports = {
   extractAiAnswer,
   loadEnvFile,
   normalizeHistory,
+  sanitizeConversation,
   validateChatInput,
 };

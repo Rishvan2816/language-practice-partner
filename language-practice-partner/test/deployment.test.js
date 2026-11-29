@@ -1,0 +1,57 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+
+test("Netlify proxy forwards same-origin API requests to the configured HTTPS backend", async () => {
+  const { default: handler } = await import("../netlify/functions/api-proxy.mjs");
+  const originalFetch = global.fetch;
+  const originalBackend = process.env.RENDER_API_URL;
+  let observedUrl = "";
+  let observedCookie = "";
+  process.env.RENDER_API_URL = "https://practice-api.example";
+  global.fetch = async (url, options) => {
+    observedUrl = String(url);
+    observedCookie = options.headers.get("cookie");
+    return new Response(JSON.stringify({ aiConfigured: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  try {
+    const response = await handler(new Request(
+      "https://practice-site.netlify.app/.netlify/functions/api-proxy/status?detail=1",
+      { headers: { Cookie: "lpp_session=opaque", Accept: "application/json" } },
+    ));
+    assert.equal(response.status, 200);
+    assert.equal(observedUrl, "https://practice-api.example/api/status?detail=1");
+    assert.equal(observedCookie, "lpp_session=opaque");
+    assert.deepEqual(await response.json(), { aiConfigured: true });
+  } finally {
+    global.fetch = originalFetch;
+    if (originalBackend === undefined) delete process.env.RENDER_API_URL;
+    else process.env.RENDER_API_URL = originalBackend;
+  }
+});
+
+test("Netlify proxy rejects path traversal and non-HTTPS public backend URLs", async () => {
+  const { default: handler } = await import("../netlify/functions/api-proxy.mjs");
+  const originalBackend = process.env.RENDER_API_URL;
+  process.env.RENDER_API_URL = "http://not-secure.example";
+  try {
+    const insecure = await handler(new Request(
+      "https://practice-site.netlify.app/.netlify/functions/api-proxy/status",
+    ));
+    assert.equal(insecure.status, 503);
+
+    process.env.RENDER_API_URL = "https://practice-api.example";
+    const traversal = await handler(new Request(
+      "https://practice-site.netlify.app/.netlify/functions/api-proxy?path=..%2Fprivate",
+    ));
+    assert.equal(traversal.status, 400);
+  } finally {
+    if (originalBackend === undefined) delete process.env.RENDER_API_URL;
+    else process.env.RENDER_API_URL = originalBackend;
+  }
+});

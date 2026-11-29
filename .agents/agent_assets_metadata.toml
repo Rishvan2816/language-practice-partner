@@ -28,3 +28,17 @@ mtime_ms = 1795989562029
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b8378d99-1e64-4ead-af6f-93205051ff74/2bb64460-f0f6-4630-9a06-6b7a66a50dda/7d2ac1e2-1e54-467e-ad14-4dd707b7217c"
 storage_version_token = "1795989610493635"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "EpW4qEcGOm6rUUB_KNN_k"
+uri = "file://generated-artifacts/language-practice-partner-stack.zip"
+type = "unspecified"
+title = "Language Practice Partner setup ZIP"
+description = "Current source and step-by-step Windows setup guide. The archive excludes local secrets, dependencies, and Git metadata."
+logical_id = "c44ff0dc-e774-4bbd-b564-79557df0a0b2"
+content_hash = "sha256:9a93bce980086f659938ba25622c2739790046c27f56b7e483066a6368fcd580"
+size = 257989
+mtime_ms = 1795993059224
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b8378d99-1e64-4ead-af6f-93205051ff74/c44ff0dc-e774-4bbd-b564-79557df0a0b2/6254edc5-c138-4f35-bdbb-adfe5415cb11"
+storage_version_token = "1795993096863640"
+content_type = "application/octet-stream"

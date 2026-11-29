@@ -57,6 +57,26 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .eyebrow { margin: 0; color: var(--forest); font-size: 11px; font-weight: 750; letter-spacing: .15em; text-transform: uppercase; }
 .settings-title { margin: 8px 0 7px; font-family: var(--font-display); font-size: 25px; line-height: 1.15; letter-spacing: -.5px; }
 .settings-copy { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.account-section { display: grid; gap: 8px; margin-top: 19px; padding: 14px 12px; border: 1px solid #dce7dc; border-radius: 14px; background: #f5f8f0; }
+.account-heading { display: flex; align-items: center; justify-content: space-between; }
+.account-heading .eyebrow { font-size: 9px; }
+.account-heading .history-title { font-size: 15px; }
+.account-status, .account-hint, .progress-summary { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.account-status[data-kind="error"] { color: #914d3c; }
+.account-status[data-kind="success"] { color: var(--forest-dark); }
+.account-form { display: grid; gap: 6px; }
+.account-form[hidden], .account-actions[hidden], .progress-summary[hidden] { display: none; }
+.account-form label { margin-top: 3px; color: #53615b; font-size: 10px; font-weight: 700; }
+.account-form input { width: 100%; min-width: 0; min-height: 36px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fffdf8; color: var(--ink); font: inherit; font-size: 12px; }
+.account-form input:focus-visible, .account-button:focus-visible { outline: 3px solid rgba(230,117,93,.45); outline-offset: 2px; }
+.account-buttons, .account-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+.account-button { min-height: 34px; padding: 7px 9px; border: 1px solid #d5ddd2; border-radius: 9px; background: #fffdf8; color: #36574b; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.account-button-primary { border-color: var(--forest); background: var(--forest); color: #fffdf8; }
+.account-button:hover:not(:disabled) { border-color: #a9b9ad; background: #edf5ed; }
+.account-button-primary:hover:not(:disabled) { border-color: var(--forest-dark); background: var(--forest-dark); }
+.account-button:disabled { cursor: wait; opacity: .55; }
+.account-hint { font-size: 9px; }
+.progress-summary { padding-top: 7px; border-top: 1px solid #dce7dc; color: var(--forest-dark); }
 .history-section { margin-top: 20px; padding-top: 17px; border-top: 1px solid var(--line); }
 .history-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .history-title { margin: 4px 0 0; font-family: var(--font-display); font-size: 16px; line-height: 1.25; }
@@ -201,6 +221,14 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .settings-intro-copy { min-width: 0; }
   .settings-title { margin: 3px 0 0; font-size: 19px; }
   .settings-copy, .eyebrow { display: none; }
+  .account-section { gap: 6px; margin-top: 11px; padding: 10px; }
+  .account-heading .eyebrow { display: block; }
+  .account-heading .history-title { font-size: 14px; }
+  .account-form { grid-template-columns: minmax(0, 1fr); }
+  .account-form label { margin-top: 0; }
+  .account-form input { min-height: 34px; }
+  .account-button { min-height: 34px; }
+  .account-hint, .account-status, .progress-summary { font-size: 9px; }
   .history-section { margin-top: 13px; padding-top: 11px; }
   .history-title { margin-top: 0; font-size: 15px; }
   .history-new-button { width: 31px; height: 31px; }

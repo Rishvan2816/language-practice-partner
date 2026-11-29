@@ -42,6 +42,7 @@ test("migrates the existing single conversation without losing its messages or s
   const restored = Store.load(storage, () => "2026-12-01T10:30:00.000Z");
   assert.equal(restored.conversations.length, 1);
   assert.equal(restored.conversations[0].createdAt, "2026-11-30T10:30:00.000Z");
+  assert.equal(restored.conversations[0].settings.language, "Spanish");
 });
 
 test("stores separate conversations and restores the selected conversation", () => {

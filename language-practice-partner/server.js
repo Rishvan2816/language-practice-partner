@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const { PARTNERS, SUPPORTED_LANGUAGES } = require("./public/partner-settings");
 
 const APP_DIR = __dirname;
 const PUBLIC_DIR = path.join(APP_DIR, "public");
@@ -12,16 +13,7 @@ const MAX_MESSAGE_LENGTH = 1000;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT = 12;
 
-const LANGUAGES = new Set([
-  "English",
-  "Spanish",
-  "French",
-  "Japanese",
-  "Korean",
-  "Filipino",
-  "German",
-  "Italian",
-]);
+const LANGUAGES = new Set(SUPPORTED_LANGUAGES);
 
 const LEVELS = new Set(["Beginner", "Elementary", "Intermediate", "Advanced"]);
 const SCENARIOS = new Set([
@@ -101,6 +93,8 @@ function validateChatInput(data) {
   if (!LANGUAGES.has(data.language)) return { error: "Choose a supported language." };
   if (!LEVELS.has(data.level)) return { error: "Choose a supported skill level." };
   if (!SCENARIOS.has(data.scenario)) return { error: "Choose a conversation topic." };
+  const partner = data.partner === undefined ? "sunny" : data.partner;
+  if (!Object.hasOwn(PARTNERS, partner)) return { error: "Choose a supported practice partner." };
 
   return {
     value: {
@@ -108,14 +102,18 @@ function validateChatInput(data) {
       language: data.language,
       level: data.level,
       scenario: data.scenario,
+      partner,
       history: normalizeHistory(data.history),
     },
   };
 }
 
-function createGeminiPrompt({ language, level, scenario }) {
+function createGeminiPrompt({ language, level, scenario, partner = "sunny" }) {
+  const persona = PARTNERS[partner]?.persona || PARTNERS.sunny.persona;
   return [
     "You are a patient, encouraging language conversation partner for a student.",
+    `Partner personality: ${persona}`,
+    "Reflect this personality in your tone without overriding language accuracy, kindness, or the learner's level.",
     `Practice language: ${language}. Learner level: ${level}. Conversation topic: ${scenario}.`,
     "Reply primarily in the practice language, using vocabulary and sentence length suited to the learner's level.",
     "Keep the conversation natural and brief. Ask one simple follow-up question in your reply.",

@@ -44,7 +44,7 @@ test("chat explains that a private API key is needed", async () => {
   assert.match((await response.json()).error, /private \.env file/i);
 });
 
-test("chat input rejects unsupported settings and oversized messages", () => {
+test("chat input accepts only supported languages and rejects invalid settings", () => {
   const base = {
     message: "Hello!",
     language: "English",
@@ -52,9 +52,13 @@ test("chat input rejects unsupported settings and oversized messages", () => {
     scenario: "Meeting someone new",
     history: [],
   };
-  assert.equal(validateChatInput(base).value.message, "Hello!");
+  for (const language of ["Tagalog", "English", "Japanese", "Korean"]) {
+    assert.equal(validateChatInput({ ...base, language }).value.language, language);
+  }
+  assert.match(validateChatInput({ ...base, language: "Spanish" }).error, /supported language/i);
   assert.match(validateChatInput({ ...base, language: "Klingon" }).error, /supported language/i);
   assert.match(validateChatInput({ ...base, message: "x".repeat(1001) }).error, /1000 characters/i);
+  assert.match(validateChatInput({ ...base, partner: "unknown" }).error, /supported practice partner/i);
 });
 
 test("chat proxy sends the key only to Gemini and returns learning feedback", async () => {
@@ -73,9 +77,9 @@ test("chat proxy sends the key only to Gemini and returns learning feedback", as
             content: {
               parts: [{
                 text: JSON.stringify({
-                  reply: "¡Mucho gusto! ¿De dónde eres?",
-                  correction: "Me llamo Ana.",
-                  explanation: "Use llamo without an extra article when saying your name.",
+                  reply: "Kumusta! Taga saan ka?",
+                  correction: "Ako si Ana.",
+                  explanation: "Use ako si when introducing yourself.",
                 }),
               }],
             },
@@ -93,22 +97,24 @@ test("chat proxy sends the key only to Gemini and returns learning feedback", as
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        message: "Yo soy Ana",
-        language: "Spanish",
+        message: "Ako si Ana",
+        language: "Tagalog",
         level: "Beginner",
         scenario: "Meeting someone new",
+        partner: "moss",
         history: [],
       }),
     });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
-      reply: "¡Mucho gusto! ¿De dónde eres?",
-      correction: "Me llamo Ana.",
-      explanation: "Use llamo without an extra article when saying your name.",
+      reply: "Kumusta! Taga saan ka?",
+      correction: "Ako si Ana.",
+      explanation: "Use ako si when introducing yourself.",
     });
     assert.match(observedUrl, /models\/gemini-3\.5-flash-lite:generateContent$/);
     assert.equal(observedKey, "server-test-key");
-    assert.match(observedPrompt, /Practice language: Spanish/);
+    assert.match(observedPrompt, /Practice language: Tagalog/);
+    assert.match(observedPrompt, /Moss is thoughtful and unhurried/);
   } finally {
     await new Promise((resolve, reject) => {
       aiServer.close((error) => (error ? reject(error) : resolve()));
@@ -136,28 +142,35 @@ test("voice controls and illustrated avatars are served from the local app shell
     "speech-stop",
     "speech-transcript",
     "speech-status",
+    "historic-language-warning",
   ]) {
     assert.match(page, new RegExp(`id="${id}"`));
   }
   assert.match(page, /does not save raw microphone audio/i);
-  assert.match(page, /src="\/app\.js\?v=7"/);
-  assert.match(page, /href="\/styles\.css\?v=7"/);
+  assert.match(page, /src="\/app\.js\?v=8"/);
+  assert.match(page, /href="\/styles\.css\?v=8"/);
+  assert.match(page, /value="Tagalog">Tagalog/);
+  assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=7/);
+  assert.match(serviceWorker, /\/app\.js\?v=8/);
   const appScript = await fetch(`${baseUrl}/app.js`).then((response) => response.text());
   assert.match(appScript, /createLearningNoteSpeechButton/);
   assert.match(appScript, /speakLatestReply/);
   assert.match(appScript, /stopSpeechPlayback/);
+  assert.match(appScript, /Kumusta! Ano ang pangalan mo\?/);
+  assert.match(appScript, /SPEECH_LOCALES/);
   for (const asset of ["/app.js", "/styles.css", "/sw.js"]) {
     const response = await fetch(`${baseUrl}${asset}`);
     assert.equal(response.headers.get("cache-control"), "no-cache");
   }
   for (const avatar of ["sunny", "moss", "coco", "sky"]) {
-    assert.match(serviceWorker, new RegExp(`/avatars/${avatar}\\.svg`));
-    const response = await fetch(`${baseUrl}/avatars/${avatar}.svg`);
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get("content-type"), /image\/svg\+xml/);
-    assert.match(await response.text(), /<svg\b/);
+    for (const suffix of ["", "-speaking"]) {
+      assert.match(serviceWorker, new RegExp(`/avatars/${avatar}${suffix}\\.svg`));
+      const response = await fetch(`${baseUrl}/avatars/${avatar}${suffix}.svg`);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /image\/svg\+xml/);
+      assert.match(await response.text(), /<svg\b/);
+    }
   }
 });

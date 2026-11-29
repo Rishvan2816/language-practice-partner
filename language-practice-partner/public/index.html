@@ -8,9 +8,11 @@
   <title>Say Something — Language Practice Partner</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=7">
+  <link rel="stylesheet" href="/styles.css?v=8">
   <script src="/conversation-store.js" defer></script>
-  <script src="/app.js?v=7" defer></script>
+  <script src="/partner-settings.js" defer></script>
+  <script src="/speech-animation.js" defer></script>
+  <script src="/app.js?v=8" defer></script>
 </head>
 <body>
   <main class="app-shell">
@@ -59,14 +61,10 @@
             <label for="language">Practice language</label>
             <div class="select-wrap">
               <select id="language" name="language">
-                <option value="English">English</option>
-                <option value="Spanish">Spanish</option>
-                <option value="French">French</option>
-                <option value="Italian">Italian</option>
-                <option value="German">German</option>
+                <option value="Tagalog">Tagalog</option>
+                <option value="English" selected>English</option>
                 <option value="Japanese">Japanese</option>
                 <option value="Korean">Korean</option>
-                <option value="Filipino">Filipino</option>
               </select>
             </div>
           </div>
@@ -105,14 +103,17 @@
       <section class="conversation" aria-label="Language conversation">
         <header class="conversation-head">
           <div class="partner">
-            <img class="partner-avatar" id="partner-portrait" src="/avatars/sunny.svg" alt="Sunny, your practice partner">
-            <span><p class="partner-title">Your practice partner</p><p class="partner-subtitle" id="partner-context">Spanish · Finding my flow</p></span>
+            <span class="partner-avatar-stage" data-avatar-stage>
+              <img class="partner-avatar" id="partner-portrait" src="/avatars/sunny.svg" alt="Sunny, your practice partner">
+            </span>
+            <span><p class="partner-title">Your practice partner</p><p class="partner-subtitle" id="partner-context">English · Finding my flow</p></span>
           </div>
           <button class="secondary-button" id="new-session" type="button" title="Start a separate conversation">
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.1 8A6.3 6.3 0 0 0 5.2 5.2L3.8 6.7M3.8 6.7V3.9m0 2.8h2.8M3.9 12a6.3 6.3 0 0 0 10.9 2.8l1.4-1.5m0 0v2.8m0-2.8h-2.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             New conversation
           </button>
         </header>
+        <p class="historic-language-warning" id="historic-language-warning" role="status" hidden></p>
         <section class="voice-tools" aria-label="Voice and partner settings">
           <div class="partner-choice">
             <label for="avatar-select">Choose your practice partner</label>

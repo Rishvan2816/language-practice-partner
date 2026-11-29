@@ -10,30 +10,15 @@
     "Free conversation": "A little bit of everything. Follow the conversation where it goes."
   };
   const starterPrompts = {
+    Tagalog: {
+      greeting: "Kumusta! Ano ang pangalan mo?",
+      hobby: "Ano ang gusto mong gawin sa libreng oras mo?",
+      recommendation: "Ano ang mairerekomenda mo para sa araw na ito?"
+    },
     English: {
       greeting: "Hi! What should I call you?",
       hobby: "What do you like to do in your free time?",
       recommendation: "What would you recommend for today?"
-    },
-    Spanish: {
-      greeting: "¡Hola! ¿Cómo te llamas?",
-      hobby: "¿Qué te gusta hacer en tu tiempo libre?",
-      recommendation: "¿Qué me recomiendas para hoy?"
-    },
-    French: {
-      greeting: "Bonjour ! Comment tu t’appelles ?",
-      hobby: "Qu’est-ce que tu aimes faire pendant ton temps libre ?",
-      recommendation: "Qu’est-ce que tu me recommandes pour aujourd’hui ?"
-    },
-    Italian: {
-      greeting: "Ciao! Come ti chiami?",
-      hobby: "Che cosa ti piace fare nel tempo libero?",
-      recommendation: "Che cosa mi consigli per oggi?"
-    },
-    German: {
-      greeting: "Hallo! Wie heißt du?",
-      hobby: "Was machst du gern in deiner Freizeit?",
-      recommendation: "Was empfiehlst du mir für heute?"
     },
     Japanese: {
       greeting: "こんにちは！お名前は何ですか？",
@@ -44,13 +29,9 @@
       greeting: "안녕하세요! 이름이 뭐예요?",
       hobby: "여가 시간에 무엇을 하는 것을 좋아해요?",
       recommendation: "오늘은 무엇을 추천해요?"
-    },
-    Filipino: {
-      greeting: "Kumusta! Ano ang pangalan mo?",
-      hobby: "Ano ang gusto mong gawin sa libreng oras mo?",
-      recommendation: "Ano ang mairerekomenda mo para sa araw na ito?"
     }
   };
+  const partnerSettings = window.PartnerSettings;
   const $ = (selector) => document.querySelector(selector);
   const languageSelect = $("#language");
   const levelSelect = $("#level");
@@ -70,6 +51,7 @@
   const historyEmpty = $("#history-empty");
   const avatarSelect = $("#avatar-select");
   const partnerPortrait = $("#partner-portrait");
+  const historicLanguageWarning = $("#historic-language-warning");
   const voiceSelect = $("#voice-select");
   const speakLatestButton = $("#speak-latest");
   const stopSpeakingButton = $("#stop-speaking");
@@ -78,12 +60,7 @@
   const speechTranscript = $("#speech-transcript");
   const speechStatus = $("#speech-status");
   const starterButtons = [...document.querySelectorAll(".starter-prompt")];
-  const avatarChoices = {
-    sunny: { label: "Sunny", src: "/avatars/sunny.svg" },
-    moss: { label: "Moss", src: "/avatars/moss.svg" },
-    coco: { label: "Coco", src: "/avatars/coco.svg" },
-    sky: { label: "Sky", src: "/avatars/sky.svg" }
-  };
+  const avatarChoices = partnerSettings.PARTNERS;
   const voicePreferenceKey = "say-something-voice-preferences-v1";
   const recognitionConstructor = window.SpeechRecognition || window.webkitSpeechRecognition;
   const speechSynthesisSupported =
@@ -104,8 +81,14 @@
   let listening = false;
   let speaking = false;
   let speechRun = 0;
+  let unsupportedActiveLanguage = "";
   let availableVoices = [];
   let voicePreferences = loadVoicePreferences();
+  const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const speechAnimation = window.SpeechAnimation.createSpeechAnimation({
+    getImages: () => [...document.querySelectorAll("[data-partner-avatar]")],
+    isReducedMotion: () => Boolean(reducedMotionQuery?.matches)
+  });
 
   const getSettings = () => ({
     language: languageSelect.value,
@@ -173,7 +156,7 @@
     try {
       const conversation = getActiveConversation();
       if (!conversation) return;
-      conversation.settings = getSettings();
+      if (!unsupportedActiveLanguage) conversation.settings = getSettings();
       conversation.messages = messages.map((item) => ({
         role: item.role,
         text: item.text,
@@ -206,8 +189,11 @@
         activeConversationId = conversation.id;
       }
 
-      if ([...languageSelect.options].some((option) => option.value === conversation.settings.language)) {
+      if (partnerSettings.SUPPORTED_LANGUAGES.includes(conversation.settings.language)) {
         languageSelect.value = conversation.settings.language;
+      } else {
+        languageSelect.value = "English";
+        unsupportedActiveLanguage = conversation.settings.language;
       }
       if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
         levelSelect.value = conversation.settings.level;
@@ -227,9 +213,19 @@
   }
 
   function updateSettingsDisplay() {
-    partnerContext.textContent = `${getSettings().language} · ${levelSelect.options[levelSelect.selectedIndex].text}`;
+    partnerContext.textContent = unsupportedActiveLanguage
+      ? `${unsupportedActiveLanguage} · saved conversation`
+      : `${getSettings().language} · ${levelSelect.options[levelSelect.selectedIndex].text}`;
     scenarioHint.textContent = scenarioHints[scenarioSelect.value] || "Choose a scene to get the conversation started.";
-    input.placeholder = `Write a message in ${getSettings().language}…`;
+    input.placeholder = unsupportedActiveLanguage
+      ? "Start a new conversation to practice…"
+      : `Write a message in ${getSettings().language}…`;
+    languageSelect.disabled = Boolean(unsupportedActiveLanguage);
+    input.disabled = Boolean(unsupportedActiveLanguage);
+    historicLanguageWarning.hidden = !unsupportedActiveLanguage;
+    historicLanguageWarning.textContent = unsupportedActiveLanguage
+      ? `This saved conversation is in ${unsupportedActiveLanguage}, which is no longer supported. Its messages remain readable. Start a new conversation to practice Tagalog, English, Japanese, or Korean.`
+      : "";
     saveState();
   }
 
@@ -253,11 +249,18 @@
   }
 
   function refreshAvailability() {
-    sendButton.disabled = busy || !input.value.trim() || !statusChecked || !apiReady || !navigator.onLine;
+    sendButton.disabled =
+      Boolean(unsupportedActiveLanguage) ||
+      busy ||
+      !input.value.trim() ||
+      !statusChecked ||
+      !apiReady ||
+      !navigator.onLine;
     $("#new-session").disabled = busy;
     $("#new-conversation").disabled = busy;
     starterButtons.forEach((button) => {
-      button.disabled = busy || !apiReady || !navigator.onLine;
+      button.disabled =
+        Boolean(unsupportedActiveLanguage) || busy || !apiReady || !navigator.onLine;
     });
     refreshSpeechControls();
   }
@@ -289,24 +292,22 @@
   }
 
   function speechLocale() {
-    const locales = {
-      English: "en-US",
-      Spanish: "es-ES",
-      French: "fr-FR",
-      Italian: "it-IT",
-      German: "de-DE",
-      Japanese: "ja-JP",
-      Korean: "ko-KR",
-      Filipino: "fil-PH"
-    };
-    return locales[getSettings().language] || "en-US";
+    return partnerSettings.SPEECH_LOCALES[getSettings().language] || "en-US";
+  }
+
+  function configurePartnerImage(image, partnerId) {
+    const id = Object.hasOwn(avatarChoices, partnerId) ? partnerId : "sunny";
+    const partner = avatarChoices[id];
+    image.src = partner.src;
+    image.alt = `${partner.label}, your practice partner`;
+    image.dataset.idleSrc = partner.src;
+    image.dataset.speakingSrc = partner.speakingSrc;
+    image.dataset.partnerAvatar = id;
   }
 
   function renderPartnerAvatar() {
-    const choice = avatarChoices[voicePreferences.avatar] || avatarChoices.sunny;
     if (partnerPortrait) {
-      partnerPortrait.src = choice.src;
-      partnerPortrait.alt = `${choice.label}, your practice partner`;
+      configurePartnerImage(partnerPortrait, voicePreferences.avatar);
     }
     if (avatarSelect) avatarSelect.value = voicePreferences.avatar;
   }
@@ -331,8 +332,8 @@
 
   function makePartnerPortrait() {
     const image = document.createElement("img");
-    const choice = avatarChoices[voicePreferences.avatar] || avatarChoices.sunny;
-    image.src = choice.src;
+    const partner = avatarChoices[voicePreferences.avatar] || avatarChoices.sunny;
+    image.src = partner.src;
     image.alt = "";
     return image;
   }
@@ -414,6 +415,7 @@
     if (speechSynthesisSupported) window.speechSynthesis.cancel();
     const wasSpeaking = speaking;
     speaking = false;
+    speechAnimation.stop();
     refreshSpeechControls();
     if (showStatus && wasSpeaking) setSpeechStatus("Playback stopped.");
   }
@@ -428,23 +430,29 @@
     const run = ++speechRun;
     const utterance = new window.SpeechSynthesisUtterance(text);
     const chosenVoice = findSelectedVoice();
+    const partner = avatarChoices[voicePreferences.avatar] || avatarChoices.sunny;
     utterance.lang = chosenVoice?.lang || speechLocale();
+    utterance.rate = partner.rate;
+    utterance.pitch = partner.pitch;
     if (chosenVoice) utterance.voice = chosenVoice;
     utterance.onstart = () => {
       if (run !== speechRun) return;
       speaking = true;
+      speechAnimation.setSpeaking(true);
       refreshSpeechControls();
       setSpeechStatus(`Speaking ${contentType}. Choose Stop speaking to end playback.`);
     };
     utterance.onend = () => {
       if (run !== speechRun) return;
       speaking = false;
+      speechAnimation.stop();
       refreshSpeechControls();
       setSpeechStatus(`${contentType[0].toUpperCase()}${contentType.slice(1)} finished.`);
     };
     utterance.onerror = (event) => {
       if (run !== speechRun) return;
       speaking = false;
+      speechAnimation.stop();
       refreshSpeechControls();
       if (event.error === "canceled" || event.error === "interrupted") {
         setSpeechStatus("Playback stopped.");
@@ -459,6 +467,7 @@
       setSpeechStatus(`Starting ${contentType} playback…`);
     } catch {
       speaking = false;
+      speechAnimation.stop();
       refreshSpeechControls();
       setSpeechStatus(`The ${contentType} could not be played. Try another device voice or read it instead.`, true);
     }
@@ -789,6 +798,10 @@
   async function sendMessage(rawText) {
     const text = rawText.trim();
     if (!text || busy) return;
+    if (unsupportedActiveLanguage) {
+      showAlert("This saved conversation uses a language that is no longer supported. Start a new conversation to keep practicing.");
+      return;
+    }
     stopVoiceForSend();
     if (!navigator.onLine) {
       showAlert("You’re offline. Reconnect to the internet to send your message.");
@@ -814,7 +827,12 @@
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ message: text, ...getSettings(), history })
+        body: JSON.stringify({
+          message: text,
+          ...getSettings(),
+          partner: voicePreferences.avatar,
+          history
+        })
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -869,7 +887,9 @@
     );
     conversations.unshift(conversation);
     activeConversationId = conversation.id;
+    unsupportedActiveLanguage = "";
     messages = [];
+    updateSettingsDisplay();
     renderMessages();
     renderHistory();
     saveState();
@@ -891,7 +911,10 @@
     saveState();
     activeConversationId = conversation.id;
     messages = [...conversation.messages];
-    if ([...languageSelect.options].some((option) => option.value === conversation.settings.language)) {
+    unsupportedActiveLanguage = partnerSettings.SUPPORTED_LANGUAGES.includes(conversation.settings.language)
+      ? ""
+      : conversation.settings.language;
+    if (!unsupportedActiveLanguage) {
       languageSelect.value = conversation.settings.language;
     }
     if ([...levelSelect.options].some((option) => option.value === conversation.settings.level)) {
@@ -921,6 +944,7 @@
   });
   avatarSelect.addEventListener("change", () => {
     if (!avatarChoices[avatarSelect.value]) return;
+    stopSpeechPlayback(false);
     voicePreferences.avatar = avatarSelect.value;
     saveVoicePreferences();
     renderPartnerAvatar();

@@ -30,3 +30,9 @@ externalPort = 80
 
 [nix]
 channel = "stable-25_05"
+
+[userenv]
+
+[userenv.shared]
+SUPABASE_URL = "http://localhost:5000"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable__3OTGIBe4TDTrqUEC6R8EA_VZ66Ttir"

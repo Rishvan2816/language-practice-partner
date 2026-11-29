@@ -84,6 +84,7 @@
   let unsupportedActiveLanguage = "";
   let availableVoices = [];
   let speechPlayback = null;
+  let activeSpokenWord = null;
   let voicePreferences = loadVoicePreferences();
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const speechAnimation = window.SpeechAnimation.createSpeechAnimation({
@@ -314,6 +315,59 @@
     speechStatus.classList.toggle("error", isError);
   }
 
+  function clearSpokenWordHighlight() {
+    activeSpokenWord?.classList.remove("is-spoken-word-active");
+    activeSpokenWord = null;
+  }
+
+  function highlightReplyWord(event, replyBubble) {
+    if (event?.name && event.name !== "word") return;
+    const characterIndex = event?.charIndex;
+    if (!Number.isInteger(characterIndex) || characterIndex < 0) return;
+    if (!replyBubble?.isConnected) return;
+    const word = [...replyBubble.querySelectorAll(".spoken-word")].find((candidate) => {
+      const start = Number(candidate.dataset.start);
+      const end = Number(candidate.dataset.end);
+      return characterIndex >= start && characterIndex < end;
+    });
+    if (!word) {
+      clearSpokenWordHighlight();
+      return;
+    }
+
+    clearSpokenWordHighlight();
+    word.classList.add("is-spoken-word-active");
+    activeSpokenWord = word;
+  }
+
+  function appendSpeechWords(bubble, text) {
+    const segmenter = typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(speechLocale(), { granularity: "word" })
+      : null;
+    const words = segmenter
+      ? [...segmenter.segment(text)].filter((segment) => segment.isWordLike)
+      : [...text.matchAll(/\S+/gu)].map((match) => ({
+        segment: match[0],
+        index: match.index
+      }));
+    let cursor = 0;
+    for (const word of words) {
+      if (word.index > cursor) {
+        bubble.append(document.createTextNode(text.slice(cursor, word.index)));
+      }
+      const wordElement = document.createElement("span");
+      wordElement.className = "spoken-word";
+      wordElement.dataset.start = String(word.index);
+      wordElement.dataset.end = String(word.index + word.segment.length);
+      wordElement.textContent = word.segment;
+      bubble.append(wordElement);
+      cursor = word.index + word.segment.length;
+    }
+    if (cursor < text.length) {
+      bubble.append(document.createTextNode(text.slice(cursor)));
+    }
+  }
+
   function speechLocale() {
     return partnerSettings.SPEECH_LOCALES[getSettings().language] || "en-US";
   }
@@ -430,12 +484,18 @@
         getLocale: speechLocale,
         onStateChange: (isSpeaking) => {
           speaking = isSpeaking;
-          if (!isSpeaking) speechAnimation.stop();
+          if (!isSpeaking) {
+            clearSpokenWordHighlight();
+            speechAnimation.stop();
+          }
           refreshSpeechControls();
         },
         onStart: (contentType) => {
           speechAnimation.setSpeaking(true);
           setSpeechStatus(`Speaking ${contentType}. Choose Stop speaking to end playback.`);
+        },
+        onWordBoundary: (contentType, event, boundaryTarget) => {
+          if (contentType === "reply") highlightReplyWord(event, boundaryTarget);
         },
         onEnd: (contentType) => {
           setSpeechStatus(`${contentType[0].toUpperCase()}${contentType.slice(1)} finished.`);
@@ -483,13 +543,13 @@
     refreshSpeechControls();
   }
 
-  function speakText(text, contentType, partnerId = voicePreferences.avatar) {
+  function speakText(text, contentType, partnerId = voicePreferences.avatar, boundaryTarget = null) {
     if (!speechSynthesisSupported) {
       setSpeechStatus("Spoken playback is not available in this browser. You can still read the text.", true);
       return;
     }
 
-    const started = speechPlayback?.speak(text, { partnerId, contentType });
+    const started = speechPlayback?.speak(text, { partnerId, contentType, boundaryTarget });
     if (started) setSpeechStatus(`Starting ${contentType} playback…`);
   }
 
@@ -512,7 +572,8 @@
       setSpeechStatus("Your partner has not replied yet.");
       return;
     }
-    speakText(latestReply.text, "reply");
+    const replyBubble = [...messageList.querySelectorAll(".message.model .message-bubble")].at(-1);
+    speakText(latestReply.text, "reply", voicePreferences.avatar, replyBubble);
   }
 
   function createLearningNoteSpeechButton(text, label, contentType) {
@@ -718,7 +779,11 @@
     content.className = "message-content";
     const bubble = document.createElement("div");
     bubble.className = "message-bubble";
-    bubble.textContent = text;
+    if (role === "model") {
+      appendSpeechWords(bubble, text);
+    } else {
+      bubble.textContent = text;
+    }
     content.append(bubble);
     if (role === "model") {
       if (extra.correction) {

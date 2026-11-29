@@ -16,6 +16,7 @@
     getLocale,
     onStateChange = () => {},
     onStart = () => {},
+    onWordBoundary = () => {},
     onEnd = () => {},
     onError = () => {},
     onStop = () => {},
@@ -41,7 +42,7 @@
       onStop(showStatus, wasSpeaking);
     }
 
-    function speak(text, { partnerId, contentType } = {}) {
+    function speak(text, { partnerId, contentType, boundaryTarget } = {}) {
       stop(false);
       const run = ++runId;
       try {
@@ -55,6 +56,10 @@
         utterance.onstart = () => {
           if (run !== runId) return;
           onStart(contentType);
+        };
+        utterance.onboundary = (event) => {
+          if (run !== runId || !speaking) return;
+          onWordBoundary(contentType, event, boundaryTarget);
         };
         utterance.onend = () => {
           if (run !== runId) return;

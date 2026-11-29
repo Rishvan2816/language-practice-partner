@@ -101,3 +101,35 @@ test("replacing or stopping a preview cancels it and ignores stale callbacks", (
   assert.deepEqual(completed, []);
   assert.equal(states.at(-1), false);
 });
+
+test("word boundaries are reported only for the active utterance while it is speaking", () => {
+  const synthesis = createFakeSynthesis();
+  const boundaries = [];
+  const target = { id: "reply" };
+  const playback = createSpeechPlayback({
+    synthesis,
+    Utterance: FakeUtterance,
+    getVoice: () => undefined,
+    getPartner: (id) => PARTNERS[id],
+    getLocale: () => SPEECH_LOCALES.English,
+    onWordBoundary: (contentType, event, boundaryTarget) => {
+      boundaries.push({ contentType, charIndex: event.charIndex, target: boundaryTarget });
+    },
+  });
+
+  playback.speak("Hello there", { partnerId: "sunny", contentType: "reply", boundaryTarget: target });
+  const firstReply = synthesis.utterances[0];
+  firstReply.onboundary({ name: "word", charIndex: 0 });
+
+  playback.speak("A new reply", { partnerId: "moss", contentType: "reply", boundaryTarget: target });
+  const replacement = synthesis.utterances[1];
+  firstReply.onboundary({ name: "word", charIndex: 6 });
+  replacement.onboundary({ name: "word", charIndex: 2 });
+  replacement.onend();
+  replacement.onboundary({ name: "word", charIndex: 4 });
+
+  assert.deepEqual(boundaries, [
+    { contentType: "reply", charIndex: 0, target },
+    { contentType: "reply", charIndex: 2, target },
+  ]);
+});

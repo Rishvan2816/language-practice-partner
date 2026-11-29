@@ -148,13 +148,13 @@ test("voice controls and illustrated avatars are served from the local app shell
     assert.match(page, new RegExp(`id="${id}"`));
   }
   assert.match(page, /does not save raw microphone audio/i);
-  assert.match(page, /src="\/app\.js\?v=9"/);
-  assert.match(page, /href="\/styles\.css\?v=9"/);
+  assert.match(page, /src="\/app\.js\?v=10"/);
+  assert.match(page, /href="\/styles\.css\?v=10"/);
   assert.match(page, /value="Tagalog">Tagalog/);
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=9/);
+  assert.match(serviceWorker, /\/app\.js\?v=10/);
   assert.match(serviceWorker, /\/speech-playback\.js/);
   const appScript = await fetch(`${baseUrl}/app.js`).then((response) => response.text());
   assert.match(appScript, /createLearningNoteSpeechButton/);

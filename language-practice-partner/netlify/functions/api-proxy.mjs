@@ -69,6 +69,8 @@ export default async (request) => {
     const responseHeaders = new Headers(upstream.headers);
     responseHeaders.set("Cache-Control", "no-store");
     responseHeaders.delete("content-length");
+    // Node fetch decodes compressed bodies, so the original encoding no longer applies.
+    responseHeaders.delete("content-encoding");
     return new Response(method === "HEAD" ? null : upstream.body, {
       status: upstream.status,
       headers: responseHeaders,

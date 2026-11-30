@@ -15,7 +15,11 @@ test("Netlify proxy forwards same-origin API requests to the configured HTTPS ba
     observedCookie = options.headers.get("cookie");
     return new Response(JSON.stringify({ aiConfigured: true }), {
       status: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Encoding": "br",
+        "Content-Length": "999",
+      },
     });
   };
 
@@ -27,6 +31,8 @@ test("Netlify proxy forwards same-origin API requests to the configured HTTPS ba
     assert.equal(response.status, 200);
     assert.equal(observedUrl, "https://practice-api.example/api/status?detail=1");
     assert.equal(observedCookie, "lpp_session=opaque");
+    assert.equal(response.headers.get("content-encoding"), null);
+    assert.equal(response.headers.get("content-length"), null);
     assert.deepEqual(await response.json(), { aiConfigured: true });
   } finally {
     global.fetch = originalFetch;

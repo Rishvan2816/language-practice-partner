@@ -21,7 +21,7 @@ test("Netlify proxy forwards same-origin API requests to the configured HTTPS ba
 
   try {
     const response = await handler(new Request(
-      "https://practice-site.netlify.app/.netlify/functions/api-proxy?path=status&detail=1",
+      "https://practice-site.netlify.app/api/status?detail=1",
       { headers: { Cookie: "lpp_session=opaque", Accept: "application/json" } },
     ));
     assert.equal(response.status, 200);
@@ -37,9 +37,8 @@ test("Netlify proxy forwards same-origin API requests to the configured HTTPS ba
 
 test("Netlify API rewrite passes the requested path to the proxy function", () => {
   const fs = require("node:fs");
-  const config = fs.readFileSync(require.resolve("../netlify.toml"), "utf8");
-  assert.match(config, /from\s*=\s*"\/api\/\*"/);
-  assert.match(config, /to\s*=\s*"\/\.netlify\/functions\/api-proxy\?path=:splat"/);
+  const source = fs.readFileSync(require.resolve("../netlify/functions/api-proxy.mjs"), "utf8");
+  assert.match(source, /export const config = \{\s*path:\s*"\/api\/\*"\s*\}/);
 });
 
 test("Netlify proxy rejects path traversal and non-HTTPS public backend URLs", async () => {

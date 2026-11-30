@@ -42,3 +42,31 @@ mtime_ms = 1795993059224
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b8378d99-1e64-4ead-af6f-93205051ff74/c44ff0dc-e774-4bbd-b564-79557df0a0b2/6254edc5-c138-4f35-bdbb-adfe5415cb11"
 storage_version_token = "1795993096863640"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "L6UVZeOGkw3OgqVUqEdX2"
+uri = "file://generated-artifacts/Language-Practice-Partner-COSC105-Presentation.pptx"
+type = "slides"
+title = "Language Practice Partner — PowerPoint"
+description = "Editable eight-slide COSC 105 presentation with the actual project technologies, key features, privacy and PWA details, demo steps, and speaker notes."
+logical_id = "79841507-6455-4a7d-8005-548baedda229"
+content_hash = "sha256:29ff3535e89c0c0804299189ca5d500dce25bc45cf98f0bc343e31f0548e4865"
+size = 217529
+mtime_ms = 1796007242978
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b8378d99-1e64-4ead-af6f-93205051ff74/79841507-6455-4a7d-8005-548baedda229/b305624d-1e0e-4bc4-986f-539701999b00"
+storage_version_token = "1796007272114895"
+content_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+[[outputs]]
+id = "ePCj2jgIU7duKfujP290Q"
+uri = "file://generated-artifacts/Language-Practice-Partner-COSC105-Presentation.pdf"
+type = "pdf"
+title = "Presentation — PDF Preview"
+description = "PDF copy for easy viewing and sharing."
+logical_id = "eb4e64d4-ea6a-4a81-a6e3-a71b1d68ab78"
+content_hash = "sha256:9275937a0c4526ffff01178671598e05bede92d11da4691a0d8daf9ad7d23fee"
+size = 402095
+mtime_ms = 1796007247356
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:b8378d99-1e64-4ead-af6f-93205051ff74/eb4e64d4-ea6a-4a81-a6e3-a71b1d68ab78/0c5594a2-0809-4e5b-88e0-3f0cb508b408"
+storage_version_token = "1796007273369461"
+content_type = "application/pdf"

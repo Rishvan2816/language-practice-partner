@@ -365,8 +365,13 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   assert.match(page, /data-activity="partner-practice"/);
   assert.match(page, /data-activity="language-quiz"/);
   assert.match(page, /data-activity="self-introductions"/);
-  assert.match(page, /src="\/app\.js\?v=18"/);
-  assert.match(page, /href="\/styles\.css\?v=18"/);
+  assert.match(page, /src="\/app\.js\?v=19"/);
+  assert.match(page, /href="\/styles\.css\?v=19"/);
+  assert.match(page, /<details class="history-section" aria-labelledby="history-title">/);
+  assert.match(page, /<summary class="advanced-settings-summary">More settings<\/summary>/);
+  assert.match(page, /id="reply-language"/);
+  assert.match(page, /id="level"/);
+  assert.match(page, /id="scenario"/);
   assert.match(page, /id="conversation-resize-handle"/);
   assert.match(page, /aria-label="Resize conversation height"/);
   assert.doesNotMatch(page.match(/<select id="reply-language"[\s\S]*?<\/select>/)?.[0] || "", /Tagalog|Taglish/);
@@ -375,7 +380,7 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=18/);
+  assert.match(serviceWorker, /\/app\.js\?v=19/);
   assert.match(serviceWorker, /\/cloud-store\.js/);
   assert.match(serviceWorker, /\/chat-scroll\.js/);
   assert.doesNotMatch(serviceWorker, /live-audio|v=11/);

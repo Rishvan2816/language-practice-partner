@@ -557,7 +557,9 @@
         role: item.role,
         text: item.text,
         ...(item.correction ? { correction: item.correction } : {}),
-        ...(item.explanation ? { explanation: item.explanation } : {})
+        ...(item.explanation ? { explanation: item.explanation } : {}),
+        ...(item.speechText ? { speechText: item.speechText } : {}),
+        ...(Array.isArray(item.vocabulary) ? { vocabulary: item.vocabulary } : {})
       }));
       conversation.updatedAt = new Date().toISOString();
       ConversationStore.save(activeStorage, {
@@ -767,8 +769,8 @@
     }
   }
 
-  function speechLocale() {
-    return partnerSettings.SPEECH_LOCALES[getSettings().replyLanguage] || "en-US";
+  function speechLocale(language = getSettings().replyLanguage) {
+    return partnerSettings.SPEECH_LOCALES[language] || "en-US";
   }
 
   function configurePartnerImage(image, partnerId) {
@@ -819,21 +821,25 @@
     return voice.voiceURI || `device-voice-${index}`;
   }
 
-  function findSelectedVoice() {
+  function findSelectedVoice(language = replyLanguageSelect.value) {
     const selectedVoiceURI = partnerSettings.voiceURIForLanguage(
       voicePreferences,
-      replyLanguageSelect.value
+      language
     );
-    if (selectedVoiceURI === DEVICE_DEFAULT_VOICE) return undefined;
+    const targetLocale = speechLocale(language);
+    const languageVoices = language === replyLanguageSelect.value
+      ? compatibleVoices
+      : partnerSettings.matchingVoices(availableVoices, targetLocale);
+    if (selectedVoiceURI === DEVICE_DEFAULT_VOICE && language === replyLanguageSelect.value) return undefined;
     const savedVoice = availableVoices.find(
       (voice, index) => deviceVoiceKey(voice, index) === selectedVoiceURI
     );
-    if (savedVoice && partnerSettings.voiceMatchesLocale(savedVoice.lang, speechLocale())) {
+    if (savedVoice && partnerSettings.voiceMatchesLocale(savedVoice.lang, targetLocale)) {
       return savedVoice;
     }
-    return compatibleVoices.find(
-      (voice) => voice.lang.toLowerCase() === speechLocale().toLowerCase()
-    ) || compatibleVoices[0];
+    return languageVoices.find(
+      (voice) => voice.lang.toLowerCase() === targetLocale.toLowerCase()
+    ) || languageVoices[0];
   }
 
   function populateVoiceSelect() {
@@ -984,6 +990,36 @@
     if (started) setSpeechStatus(`Starting ${contentType} playback…`);
   }
 
+  function speakModelReply(reply, boundaryTarget = null) {
+    const language = getSettings().language;
+    if (
+      ["Japanese", "Korean"].includes(language) &&
+      typeof reply.speechText === "string" &&
+      reply.speechText.trim()
+    ) {
+      const vocabularyText = Array.isArray(reply.vocabulary)
+        ? reply.vocabulary
+          .map((item) => [item.term, item.meaning, item.explanation].filter(Boolean).join(". "))
+          .filter(Boolean)
+          .join(". ")
+        : "";
+      const explanationText = [reply.explanation, vocabularyText].filter(Boolean).join(". ");
+      const segments = [{ text: reply.speechText, language }];
+      if (explanationText) {
+        segments.push({ text: explanationText, language: getSettings().replyLanguage });
+      }
+      const started = speechPlayback?.speakSequence(segments, {
+        partnerId: voicePreferences.avatar,
+        contentType: "reply",
+      });
+      if (started) {
+        setSpeechStatus(`Starting the ${language} phrase and word-by-word explanation…`);
+        return;
+      }
+    }
+    speakText(reply.text, "reply", voicePreferences.avatar, boundaryTarget);
+  }
+
   function previewPartnerVoice() {
     const partnerId = avatarSelect.value;
     const partner = avatarChoices[partnerId];
@@ -1003,7 +1039,7 @@
       return;
     }
     const replyBubble = [...messageList.querySelectorAll(".message.model .message-bubble")].at(-1);
-    speakText(latestReply.text, "reply", voicePreferences.avatar, replyBubble);
+    speakModelReply(latestReply, replyBubble);
   }
 
   function createLearningNoteSpeechButton(text, label, contentType) {
@@ -1231,6 +1267,36 @@
     }
     content.append(bubble);
     if (role === "model") {
+      if (Array.isArray(extra.vocabulary) && extra.vocabulary.length) {
+        const note = document.createElement("div");
+        note.className = "learning-note vocabulary-note";
+        const title = document.createElement("strong");
+        title.textContent = "Word by word";
+        const list = document.createElement("ol");
+        list.className = "vocabulary-list";
+        for (const item of extra.vocabulary) {
+          if (!item || typeof item.term !== "string" || typeof item.meaning !== "string") continue;
+          const entry = document.createElement("li");
+          const term = document.createElement("span");
+          term.className = "vocabulary-term";
+          term.textContent = item.term;
+          const meaning = document.createElement("span");
+          meaning.className = "vocabulary-meaning";
+          meaning.textContent = ` — ${item.meaning}`;
+          entry.append(term, meaning);
+          if (typeof item.explanation === "string" && item.explanation) {
+            const explanation = document.createElement("span");
+            explanation.className = "vocabulary-explanation";
+            explanation.textContent = item.explanation;
+            entry.append(explanation);
+          }
+          list.append(entry);
+        }
+        if (list.children.length) {
+          note.append(title, list);
+          content.append(note);
+        }
+      }
       if (extra.correction) {
         const correction = document.createElement("div");
         correction.className = "correction";
@@ -1458,7 +1524,9 @@
         role: "model",
         text: result.reply.trim(),
         correction: typeof result.correction === "string" ? result.correction.trim() : "",
-        explanation: typeof result.explanation === "string" ? result.explanation.trim() : ""
+        explanation: typeof result.explanation === "string" ? result.explanation.trim() : "",
+        ...(typeof result.speechText === "string" ? { speechText: result.speechText.trim() } : {}),
+        ...(Array.isArray(result.vocabulary) ? { vocabulary: result.vocabulary } : {})
       };
       $("#typing-indicator")?.remove();
       messages.push(reply);
@@ -1466,7 +1534,7 @@
       saveState();
       if (speakReply) {
         const replyBubble = [...messageList.querySelectorAll(".message.model .message-bubble")].at(-1);
-        speakText(reply.text, "reply", voicePreferences.avatar, replyBubble);
+        speakModelReply(reply, replyBubble);
       }
     } catch (error) {
       $("#typing-indicator")?.remove();

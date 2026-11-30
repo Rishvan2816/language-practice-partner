@@ -5,6 +5,7 @@ const { after, before, test } = require("node:test");
 const {
   createGeminiPrompt,
   createServer,
+  extractAiAnswer,
   validateChatInput,
 } = require("../server");
 
@@ -91,7 +92,7 @@ test("chat input accepts practice languages, reply languages, and activities", (
   assert.match(validateChatInput({ ...base, partner: "unknown" }).error, /supported practice partner/i);
 });
 
-test("Japanese and Korean prompts preserve native script and explain in English", () => {
+test("Japanese and Korean prompts request romanized text, native speech text, and separate vocabulary", () => {
   for (const language of ["Japanese", "Korean"]) {
     const prompt = createGeminiPrompt({
       language,
@@ -100,10 +101,65 @@ test("Japanese and Korean prompts preserve native script and explain in English"
     });
     assert.match(prompt, new RegExp(`Practice language \\(the language being learned\\): ${language}`));
     assert.match(prompt, /Reply and explanation language: English/);
-    assert.match(prompt, /original writing/);
-    assert.match(prompt, /romaji for Japanese or romanization for Korean/);
-    assert.match(prompt, /Avoid replying entirely in the practice language/);
+    assert.match(prompt, /Every visible field .* Latin letters only/);
+    assert.match(prompt, /speechText as the same practice-language phrase in its original Japanese or Korean script/);
+    assert.match(prompt, /vocabulary as 1 to 5 objects/);
+    assert.match(prompt, /If that language is Japanese or Korean, write it in romanization too/);
+    assert.match(prompt, /Keep reply to one natural romanized practice-language phrase/);
+    assert.doesNotMatch(prompt, /Avoid replying entirely in the practice language/);
   }
+  assert.match(createGeminiPrompt({
+    language: "English",
+    level: "Beginner",
+    scenario: "Free conversation",
+  }), /Avoid replying entirely in the practice language/);
+});
+
+test("Japanese and Korean answers reject native script in visible text", () => {
+  const japanese = {
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            reply: "Ohayou gozaimasu.",
+            correction: "",
+            explanation: "",
+            speechText: "おはようございます。",
+            vocabulary: [{
+              term: "ohayou",
+              meaning: "good morning",
+              explanation: "A friendly morning greeting.",
+            }],
+          }),
+        }],
+      },
+    }],
+  };
+  assert.deepEqual(extractAiAnswer(japanese, "Japanese"), {
+    reply: "Ohayou gozaimasu.",
+    correction: "",
+    explanation: "",
+    speechText: "おはようございます。",
+    vocabulary: [{
+      term: "ohayou",
+      meaning: "good morning",
+      explanation: "A friendly morning greeting.",
+    }],
+  });
+  const koreanWithVisibleHangul = structuredClone(japanese);
+  koreanWithVisibleHangul.candidates[0].content.parts[0].text = JSON.stringify({
+    reply: "안녕하세요 (annyeonghaseyo).",
+    correction: "",
+    explanation: "",
+    speechText: "안녕하세요.",
+    vocabulary: [{
+      term: "annyeonghaseyo",
+      meaning: "hello",
+      explanation: "A polite greeting.",
+    }],
+  });
+  assert.equal(extractAiAnswer(koreanWithVisibleHangul, "Korean"), null);
+  assert.equal(extractAiAnswer(japanese, "Korean"), null);
 });
 
 test("practice activities each give Gemini a distinct interaction structure", () => {
@@ -124,6 +180,73 @@ test("practice activities each give Gemini a distinct interaction structure", ()
       assert.match(prompt, new RegExp(`Practice language \\(the language being learned\\): ${language}`));
       assert.match(prompt, expected);
     }
+  }
+});
+
+test("Korean chat returns romanized text with separate native speech data", async () => {
+  let observedSchema;
+  const aiServer = createServer({
+    apiKey: "server-test-key",
+    fetchImpl: async (_url, options) => {
+      observedSchema = JSON.parse(options.body).generationConfig.responseSchema;
+      return new Response(
+        JSON.stringify({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  reply: "Annyeonghaseyo! Jal jinaesseoyo?",
+                  correction: "",
+                  explanation: "",
+                  speechText: "안녕하세요! 잘 지냈어요?",
+                  vocabulary: [
+                    {
+                      term: "annyeonghaseyo",
+                      meaning: "hello",
+                      explanation: "A polite greeting when meeting someone.",
+                    },
+                    {
+                      term: "jal",
+                      meaning: "well",
+                      explanation: "Describes how someone is doing.",
+                    },
+                  ],
+                }),
+              }],
+            },
+          }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+  });
+  await new Promise((resolve) => aiServer.listen(0, "127.0.0.1", resolve));
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${aiServer.address().port}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "안녕하세요",
+        language: "Korean",
+        replyLanguage: "English",
+        activity: "partner-practice",
+        level: "Beginner",
+        scenario: "Meeting someone new",
+        history: [],
+      }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.reply, "Annyeonghaseyo! Jal jinaesseoyo?");
+    assert.equal(result.speechText, "안녕하세요! 잘 지냈어요?");
+    assert.equal(result.vocabulary.length, 2);
+    assert.equal(observedSchema.required.includes("speechText"), true);
+    assert.equal(observedSchema.properties.vocabulary.type, "ARRAY");
+  } finally {
+    await new Promise((resolve, reject) => {
+      aiServer.close((error) => (error ? reject(error) : resolve()));
+    });
   }
 });
 
@@ -242,15 +365,15 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   assert.match(page, /data-activity="partner-practice"/);
   assert.match(page, /data-activity="language-quiz"/);
   assert.match(page, /data-activity="self-introductions"/);
-  assert.match(page, /src="\/app\.js\?v=16"/);
-  assert.match(page, /href="\/styles\.css\?v=16"/);
+  assert.match(page, /src="\/app\.js\?v=17"/);
+  assert.match(page, /href="\/styles\.css\?v=17"/);
   assert.doesNotMatch(page.match(/<select id="reply-language"[\s\S]*?<\/select>/)?.[0] || "", /Tagalog|Taglish/);
   assert.doesNotMatch(page, /live conversation|live-voice|live-audio/i);
   assert.match(page, /value="Tagalog">Tagalog/);
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=16/);
+  assert.match(serviceWorker, /\/app\.js\?v=17/);
   assert.match(serviceWorker, /\/cloud-store\.js/);
   assert.match(serviceWorker, /\/chat-scroll\.js/);
   assert.doesNotMatch(serviceWorker, /live-audio|v=11/);
@@ -269,7 +392,9 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   assert.match(appScript, /activityStarters/);
   assert.match(appScript, /SPEECH_LOCALES/);
   assert.match(appScript, /replyLanguage: replyLanguageSelect\.value/);
-  assert.match(appScript, /SPEECH_LOCALES\[getSettings\(\)\.replyLanguage\]/);
+  assert.match(appScript, /SPEECH_LOCALES\[language\]/);
+  assert.match(appScript, /speakSequence/);
+  assert.match(appScript, /Word by word/);
   assert.match(appScript, /ChatScroll\.shouldFollow/);
   const scrollScript = await fetch(`${baseUrl}/chat-scroll.js`).then((response) => response.text());
   assert.match(scrollScript, /FOLLOW_THRESHOLD = 72/);

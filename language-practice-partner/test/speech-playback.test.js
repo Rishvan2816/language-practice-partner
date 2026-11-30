@@ -70,6 +70,35 @@ test("playback falls back to the selected reply language when a saved device voi
   assert.equal("voice" in synthesis.utterances[0], false);
 });
 
+test("sequenced playback uses the practice-language voice before the explanation voice", () => {
+  const synthesis = createFakeSynthesis();
+  const voices = {
+    Japanese: { name: "Device Japanese", lang: "ja-JP" },
+    English: { name: "Device English", lang: "en-US" },
+  };
+  const playback = createSpeechPlayback({
+    synthesis,
+    Utterance: FakeUtterance,
+    getVoice: (language) => voices[language],
+    getPartner: () => PARTNERS.sunny,
+    getLocale: (language) => SPEECH_LOCALES[language],
+  });
+
+  assert.equal(playback.speakSequence([
+    { text: "おはようございます。", language: "Japanese" },
+    { text: "Ohayou means good morning.", language: "English" },
+  ], { partnerId: "sunny", contentType: "reply" }), true);
+  assert.equal(synthesis.utterances.length, 1);
+  assert.equal(synthesis.utterances[0].lang, "ja-JP");
+  assert.equal(synthesis.utterances[0].voice, voices.Japanese);
+
+  synthesis.utterances[0].onend();
+  assert.equal(synthesis.utterances.length, 2);
+  assert.equal(synthesis.utterances[1].lang, "en-US");
+  assert.equal(synthesis.utterances[1].voice, voices.English);
+  synthesis.utterances[1].onend();
+});
+
 test("replacing or stopping a preview cancels it and ignores stale callbacks", () => {
   const synthesis = createFakeSynthesis();
   const states = [];

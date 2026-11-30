@@ -7,13 +7,13 @@ A small, installable Progressive Web App (PWA) for practicing conversations in a
 - A responsive chat screen focused on Tagalog, English, Japanese, and Korean, with level, topic, and practice activity choices.
 - Four activities in every practice language: easy greetings, partner practice, language quizzes, and self-introductions.
 - A separate reply-language setting that defaults to English, with optional Japanese and Korean replies. Tagalog and Taglish replies are not offered because no suitable free voice is available on the target device.
-- Beginner-friendly Japanese and Korean vocabulary answers that keep the native word, add a pronunciation guide, and explain it in English by default.
+- Japanese and Korean practice replies shown in Latin-letter romanization, with a one-by-one vocabulary breakdown and a hidden native-script phrase for matching device speech.
 - Multiple dated conversations saved in the browser and, after sign-in, synced to a private Supabase account.
 - Email sign-in, private per-learner conversations, and practice progress protected by database row-level security.
 - Shared practice activity instructions and quiz starters loaded from PostgreSQL.
 - Push-to-talk speech input that sends when you stop speaking and automatically reads the AI reply.
 - Four illustrated partners with distinct personalities and simple speaking animations.
-- Spoken AI replies and speech recognition follow the selected reply language, with matching English, Japanese, or Korean device voice choices and partner previews. Tagalog remains available as a text-first practice language.
+- Speech recognition and spoken explanations follow the selected reply language. Japanese and Korean practice phrases use the matching device voice when available, followed by explanations in the selected reply voice. Tagalog remains available as a text-first practice language.
 - A PWA manifest and service worker that cache the app shell for offline viewing.
 - A small Node.js backend with input checks and a basic per-minute request limit.
 - Supabase database setup SQL, free-tier Netlify/Render deployment configuration, a sample environment file, and automated tests.
@@ -22,7 +22,7 @@ Sending a new message requires internet access and a valid Gemini API key. Offli
 
 Voice features depend on browser support and voices installed on the device. Microphone capture starts only after the learner presses **Start listening**. Press **Stop & send** to submit the recognized words; replies to spoken messages are read aloud automatically. The app saves recognized text, not microphone recordings. The browser's speech service may process audio according to its own terms.
 
-The practice language is the language being learned; **Partner replies in** controls the language used for explanations, speech input, and spoken replies. It starts at English. Japanese and Korean can be selected when desired. Tagalog remains a text-first practice language, while voice playback and speech input use the selected reply language. No hosted text-to-speech service or billing-dependent voice API is connected.
+The practice language is the language being learned; **Partner replies in** controls explanations and speech input, and starts at English. For Japanese or Korean practice, visible text uses Latin-letter romanization, while the practice phrase is spoken with the matching device voice when available; explanations use the selected reply voice. Tagalog remains text-first. No hosted text-to-speech service or billing-dependent voice API is connected.
 
 ## Windows 11 setup
 

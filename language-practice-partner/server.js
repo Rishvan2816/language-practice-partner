@@ -33,6 +33,9 @@ const SCENARIOS = new Set([
   "Travel and directions",
   "Free conversation",
 ]);
+const JAPANESE_SCRIPT = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/u;
+const KOREAN_SCRIPT = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u;
+const EAST_ASIAN_NATIVE_SCRIPT = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u;
 const ACTIVITY_GUIDANCE = {
   "easy-greetings":
     "Teach one common greeting or polite first phrase at a time. Include a simple pronunciation guide and an English meaning when useful, then invite one short reply.",
@@ -148,6 +151,26 @@ function createGeminiPrompt({
   const activityGuidance = typeof databaseGuidance === "string" && databaseGuidance.trim()
     ? databaseGuidance.trim()
     : ACTIVITY_GUIDANCE[activity] || ACTIVITY_GUIDANCE["partner-practice"];
+  const romanizedPractice = language === "Japanese" || language === "Korean";
+  const romanizationInstructions = romanizedPractice
+    ? [
+      `ROMANIZED DISPLAY MODE: Every visible field (reply, correction, explanation, and vocabulary) must use Latin letters only. Use romaji for Japanese or Revised Romanization for Korean, consistently.`,
+      "Do not put kana, kanji, or Hangul in any visible field. Keep the reply itself to a short, natural practice-language phrase in romanized form.",
+      "Return speechText as the same practice-language phrase in its original Japanese or Korean script for device speech synthesis only; it is never shown as text.",
+      "Return vocabulary as 1 to 5 objects for meaningful terms from the reply, in reply order. Each object has term (romanized), meaning, and explanation; explain one term at a time in the selected reply language.",
+      "Keep meanings and explanations in the selected reply language. If that language is Japanese or Korean, write it in romanization too.",
+    ]
+    : [
+      "For Japanese or Korean words requested during other language practice, preserve the original writing and include a readable pronunciation guide.",
+      "For languages other than Japanese or Korean, set speechText to an empty string and vocabulary to an empty array.",
+    ];
+  const interactionLanguageInstructions = romanizedPractice
+    ? [
+      "Keep reply to one natural romanized practice-language phrase. Put translations and teaching notes in the separate vocabulary or explanation fields.",
+    ]
+    : [
+      "Do not assume a beginner understands Japanese, Korean, or the other practice language. Avoid replying entirely in the practice language unless the learner asks for immersion.",
+    ];
   return [
     "You are a patient, encouraging language conversation partner for a student.",
     `Partner personality: ${persona}`,
@@ -155,19 +178,32 @@ function createGeminiPrompt({
     `Practice language (the language being learned): ${language}. Reply and explanation language: ${replyLanguage}. Practice activity: ${activity}. Learner level: ${level}. Conversation topic: ${scenario}.`,
     activityGuidance,
     "Keep the practice language separate from the reply language. Answer questions and explain vocabulary in the selected reply language, using vocabulary and sentence length suited to the learner's level.",
-    "When the learner asks for a translation or equivalent, keep the requested practice-language word in its original writing and explain its meaning in the selected reply language.",
-    "For Japanese and Korean beginner questions, include the native script, a simple readable pronunciation (romaji for Japanese or romanization for Korean), and a short meaning in the selected reply language. Add at most one short example with its translation.",
-    "Do not assume a beginner understands Japanese, Korean, or the other practice language. Avoid replying entirely in the practice language unless the learner asks for immersion.",
+    ...romanizationInstructions,
+    ...interactionLanguageInstructions,
+    "When correcting an error, give a natural corrected form and a brief explanation in the selected reply language. Do not invent mistakes.",
     "Keep the conversation natural and brief. Ask one simple follow-up question when it fits; do not force one after a direct translation.",
     "Check the learner's latest message for meaningful grammar, word choice, or spelling errors.",
     "If there is an error, give a corrected version and explain the main grammar point briefly in the selected reply language.",
     "If there is no meaningful error, set correction and explanation to empty strings; do not invent a mistake.",
     "Be kind and never shame the learner. Do not claim a phrase is wrong when it is a valid regional or informal form.",
-    "Return only a JSON object with string fields: reply, correction, explanation.",
+    "Return only a JSON object with string fields reply, correction, explanation, speechText, and a vocabulary array of objects with string fields term, meaning, explanation.",
   ].join(" ");
 }
 
-function extractAiAnswer(payload) {
+function hasPracticeNativeScript(text, language) {
+  if (typeof text !== "string") return false;
+  return language === "Japanese"
+    ? JAPANESE_SCRIPT.test(text)
+    : language === "Korean"
+      ? KOREAN_SCRIPT.test(text)
+      : false;
+}
+
+function hasVisibleNativeScript(text) {
+  return typeof text === "string" && EAST_ASIAN_NATIVE_SCRIPT.test(text);
+}
+
+function extractAiAnswer(payload, language) {
   const rawText = payload?.candidates?.[0]?.content?.parts
     ?.map((part) => (typeof part.text === "string" ? part.text : ""))
     .join("")
@@ -177,12 +213,38 @@ function extractAiAnswer(payload) {
   try {
     const parsed = JSON.parse(rawText);
     if (typeof parsed.reply !== "string") return null;
-    return {
+    const answer = {
       reply: parsed.reply.slice(0, 4000),
       correction: typeof parsed.correction === "string" ? parsed.correction.slice(0, 1500) : "",
       explanation:
         typeof parsed.explanation === "string" ? parsed.explanation.slice(0, 2000) : "",
     };
+    if (language !== "Japanese" && language !== "Korean") return answer;
+
+    const speechText = typeof parsed.speechText === "string" ? parsed.speechText.trim().slice(0, 2500) : "";
+    const vocabulary = Array.isArray(parsed.vocabulary)
+      ? parsed.vocabulary.slice(0, 5).flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const term = typeof item.term === "string" ? item.term.trim().slice(0, 100) : "";
+        const meaning = typeof item.meaning === "string" ? item.meaning.trim().slice(0, 250) : "";
+        const explanation = typeof item.explanation === "string"
+          ? item.explanation.trim().slice(0, 400)
+          : "";
+        return term && meaning && explanation ? [{ term, meaning, explanation }] : [];
+      })
+      : [];
+    const visibleText = [
+      answer.reply,
+      answer.correction,
+      answer.explanation,
+      ...vocabulary.flatMap((item) => [item.term, item.meaning, item.explanation]),
+    ].join(" ");
+    if (
+      !hasPracticeNativeScript(speechText, language) ||
+      hasVisibleNativeScript(visibleText) ||
+      vocabulary.length === 0
+    ) return null;
+    return { ...answer, speechText, vocabulary };
   } catch {
     return null;
   }
@@ -300,6 +362,22 @@ function sanitizeConversation(value) {
             : {}),
           ...(typeof message.explanation === "string"
             ? { explanation: message.explanation.slice(0, 2000) }
+            : {}),
+          ...(message.role === "model" && typeof message.speechText === "string"
+            ? { speechText: message.speechText.slice(0, 2500) }
+            : {}),
+          ...(message.role === "model" && Array.isArray(message.vocabulary)
+            ? {
+              vocabulary: message.vocabulary.slice(0, 5).flatMap((item) => {
+                if (!item || typeof item !== "object") return [];
+                const term = typeof item.term === "string" ? item.term.trim().slice(0, 100) : "";
+                const meaning = typeof item.meaning === "string" ? item.meaning.trim().slice(0, 250) : "";
+                const explanation = typeof item.explanation === "string"
+                  ? item.explanation.trim().slice(0, 400)
+                  : "";
+                return term && meaning && explanation ? [{ term, meaning, explanation }] : [];
+              }),
+            }
             : {}),
         }];
       })
@@ -865,10 +943,23 @@ function createServer({
               reply: { type: "STRING" },
               correction: { type: "STRING" },
               explanation: { type: "STRING" },
+              speechText: { type: "STRING" },
+              vocabulary: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    term: { type: "STRING" },
+                    meaning: { type: "STRING" },
+                    explanation: { type: "STRING" },
+                  },
+                  required: ["term", "meaning", "explanation"],
+                },
+              },
             },
-            required: ["reply", "correction", "explanation"],
+            required: ["reply", "correction", "explanation", "speechText", "vocabulary"],
           },
-          maxOutputTokens: 600,
+          maxOutputTokens: 900,
         },
       };
 
@@ -896,7 +987,7 @@ function createServer({
           });
         }
 
-        const result = extractAiAnswer(await aiResponse.json());
+        const result = extractAiAnswer(await aiResponse.json(), input.language);
         if (!result) {
           return sendJson(response, 502, {
             error: "Gemini returned an unexpected response. Please try again.",

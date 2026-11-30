@@ -123,6 +123,35 @@ test("saves the activity and reply language separately from the practice languag
   assert.equal(restored.settings.activity, "language-quiz");
 });
 
+test("keeps romanized Japanese replies, hidden speech text, and vocabulary across reloads", () => {
+  const storage = createMemoryStorage();
+  const conversation = Store.createConversation(
+    {
+      language: "Japanese",
+      replyLanguage: "English",
+      level: "Beginner",
+      scenario: "Meeting someone new",
+    },
+    "chat-romanized",
+  );
+  conversation.messages.push({
+    role: "model",
+    text: "Ohayou gozaimasu.",
+    speechText: "おはようございます。",
+    vocabulary: [{
+      term: "ohayou",
+      meaning: "good morning",
+      explanation: "A friendly morning greeting.",
+    }],
+  });
+
+  Store.save(storage, { conversations: [conversation], activeId: conversation.id });
+  const restored = Store.load(storage).conversations[0].messages[0];
+  assert.equal(restored.text, "Ohayou gozaimasu.");
+  assert.equal(restored.speechText, "おはようございます。");
+  assert.deepEqual(restored.vocabulary, conversation.messages[0].vocabulary);
+});
+
 test("uses the default partner when saved partner data is missing or invalid", () => {
   const storage = createMemoryStorage({
     [Store.HISTORY_KEY]: JSON.stringify({

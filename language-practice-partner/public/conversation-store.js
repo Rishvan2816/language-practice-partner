@@ -32,6 +32,20 @@
         text: item.text,
         ...(typeof item.correction === "string" ? { correction: item.correction } : {}),
         ...(typeof item.explanation === "string" ? { explanation: item.explanation } : {}),
+        ...(typeof item.speechText === "string" ? { speechText: item.speechText.slice(0, 2500) } : {}),
+        ...(Array.isArray(item.vocabulary)
+          ? {
+            vocabulary: item.vocabulary.slice(0, 5).flatMap((entry) => {
+              if (!entry || typeof entry !== "object") return [];
+              const term = typeof entry.term === "string" ? entry.term.trim().slice(0, 100) : "";
+              const meaning = typeof entry.meaning === "string" ? entry.meaning.trim().slice(0, 250) : "";
+              const explanation = typeof entry.explanation === "string"
+                ? entry.explanation.trim().slice(0, 400)
+                : "";
+              return term && meaning && explanation ? [{ term, meaning, explanation }] : [];
+            }),
+          }
+          : {}),
       }));
   }
 

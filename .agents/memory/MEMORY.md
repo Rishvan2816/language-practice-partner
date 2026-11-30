@@ -2,3 +2,4 @@
 - [Tagalog speech output](tagalog-speech-output.md) — keep Tagalog text-first; do not add Tagalog/Taglish speech without a free compatible voice.
 - [Reply and practice languages](reply-and-practice-languages.md) — keep practice target separate; default replies and voice to English, with optional Japanese/Korean.
 - [Windows ZIP delivery](windows-zip-delivery.md) — provide an updated project ZIP with step-by-step PowerShell update instructions for releases.
+- [Netlify proxy compression](netlify-proxy-compression.md) — strip stale encoding headers when forwarding fetched responses through a Netlify function.

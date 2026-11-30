@@ -25,9 +25,16 @@ export default async (request) => {
 
   const incoming = new URL(request.url);
   const functionPath = "/.netlify/functions/api-proxy";
-  const apiPath = incoming.pathname.startsWith(`${functionPath}/`)
-    ? incoming.pathname.slice(functionPath.length + 1)
-    : incoming.searchParams.get("path") || "";
+  const isApiRoute = incoming.pathname.startsWith("/api/");
+  const isFunctionRoute = incoming.pathname.startsWith(`${functionPath}/`);
+  const queryPath = !isApiRoute && !isFunctionRoute
+    ? incoming.searchParams.get("path")
+    : null;
+  const apiPath = isApiRoute
+    ? incoming.pathname.slice("/api/".length)
+    : isFunctionRoute
+      ? incoming.pathname.slice(functionPath.length + 1)
+      : queryPath || "";
   if (!/^(?:[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)?$/i.test(apiPath)) {
     return Response.json(
       { error: "Invalid API path." },
@@ -37,7 +44,8 @@ export default async (request) => {
 
   const target = new URL(`/api/${apiPath}`, backend.origin);
   for (const [key, value] of incoming.searchParams) {
-    if (key !== "path") target.searchParams.append(key, value);
+    if (queryPath !== null && key === "path") continue;
+    target.searchParams.append(key, value);
   }
 
   const headers = new Headers(request.headers);
@@ -72,3 +80,5 @@ export default async (request) => {
     );
   }
 };
+
+export const config = { path: "/api/*" };

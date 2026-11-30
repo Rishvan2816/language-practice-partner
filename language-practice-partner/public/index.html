@@ -8,14 +8,15 @@
   <title>Say Something — Language Practice Partner</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=17">
+  <link rel="stylesheet" href="/styles.css?v=18">
   <script src="/conversation-store.js" defer></script>
   <script src="/cloud-store.js" defer></script>
   <script src="/partner-settings.js" defer></script>
   <script src="/speech-animation.js" defer></script>
   <script src="/speech-playback.js" defer></script>
   <script src="/chat-scroll.js" defer></script>
-  <script src="/app.js?v=17" defer></script>
+  <script src="/conversation-resize.js" defer></script>
+  <script src="/app.js?v=18" defer></script>
 </head>
 <body>
   <main class="app-shell">
@@ -242,6 +243,20 @@
           </div>
         </div>
         <div class="app-alert" id="app-alert" role="alert" hidden></div>
+        <div
+          class="conversation-resize-handle"
+          id="conversation-resize-handle"
+          role="separator"
+          aria-label="Resize conversation height"
+          aria-orientation="horizontal"
+          aria-controls="message-list"
+          aria-valuemin="480"
+          aria-valuemax="1200"
+          aria-valuenow="680"
+          aria-description="Drag up or down, or use the arrow keys. Double-click to reset."
+          tabindex="0"
+          title="Drag to resize · use arrow keys · double-click to reset"
+        ></div>
         <div class="composer-wrap">
           <form class="composer" id="chat-form">
             <label class="visually-hidden" for="message-input">Your message</label>

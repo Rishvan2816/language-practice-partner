@@ -365,19 +365,22 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   assert.match(page, /data-activity="partner-practice"/);
   assert.match(page, /data-activity="language-quiz"/);
   assert.match(page, /data-activity="self-introductions"/);
-  assert.match(page, /src="\/app\.js\?v=17"/);
-  assert.match(page, /href="\/styles\.css\?v=17"/);
+  assert.match(page, /src="\/app\.js\?v=18"/);
+  assert.match(page, /href="\/styles\.css\?v=18"/);
+  assert.match(page, /id="conversation-resize-handle"/);
+  assert.match(page, /aria-label="Resize conversation height"/);
   assert.doesNotMatch(page.match(/<select id="reply-language"[\s\S]*?<\/select>/)?.[0] || "", /Tagalog|Taglish/);
   assert.doesNotMatch(page, /live conversation|live-voice|live-audio/i);
   assert.match(page, /value="Tagalog">Tagalog/);
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=17/);
+  assert.match(serviceWorker, /\/app\.js\?v=18/);
   assert.match(serviceWorker, /\/cloud-store\.js/);
   assert.match(serviceWorker, /\/chat-scroll\.js/);
   assert.doesNotMatch(serviceWorker, /live-audio|v=11/);
   assert.match(serviceWorker, /\/speech-playback\.js/);
+  assert.match(serviceWorker, /\/conversation-resize\.js/);
   const appScript = await fetch(`${baseUrl}/app.js`).then((response) => response.text());
   assert.match(appScript, /createLearningNoteSpeechButton/);
   assert.match(appScript, /speakLatestReply/);
@@ -403,6 +406,7 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   const styles = await fetch(`${baseUrl}/styles.css`).then((response) => response.text());
   assert.match(styles, /\.message-list\s*\{[^}]*min-height:\s*0/s);
   assert.match(styles, /\.conversation\s*\{[^}]*height:\s*min\(/s);
+  assert.match(styles, /\.conversation-resize-handle\s*\{[^}]*cursor:\s*ns-resize/s);
   for (const asset of ["/app.js", "/styles.css", "/sw.js", "/cloud-store.js"]) {
     const response = await fetch(`${baseUrl}${asset}`);
     assert.equal(response.headers.get("cache-control"), "no-cache");

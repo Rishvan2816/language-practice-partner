@@ -36,6 +36,8 @@
   const input = $("#message-input");
   const sendButton = $("#send-button");
   const messageList = $("#message-list");
+  const conversationPanel = $(".conversation");
+  const conversationResizeHandle = $("#conversation-resize-handle");
   const welcomeCard = $("#welcome-card");
   const alertBox = $("#app-alert");
   const connection = $("#connection-status");
@@ -1762,6 +1764,19 @@
   window.addEventListener("appinstalled", () => {
     installButton.hidden = true;
     deferredInstallPrompt = null;
+  });
+
+  let conversationResizeStorage;
+  try {
+    conversationResizeStorage = window.localStorage;
+  } catch {
+    conversationResizeStorage = null;
+  }
+  window.ConversationResize?.createConversationResize({
+    element: conversationPanel,
+    handle: conversationResizeHandle,
+    storage: conversationResizeStorage,
+    windowObject: window,
   });
 
   restoreState();

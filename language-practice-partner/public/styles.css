@@ -164,7 +164,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .activity-hint { margin: -2px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
 .session-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 28px; padding: 13px 12px; border-radius: 13px; background: var(--mint); color: #315b4a; font-size: 11px; line-height: 1.5; }
 .session-note svg { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 1px; }
-.conversation { position: relative; display: flex; height: min(800px, calc(100dvh - 125px)); min-height: 540px; flex-direction: column; overflow: hidden; }
+.conversation { position: relative; display: flex; height: min(920px, max(620px, calc(100dvh - 85px))); min-height: 480px; flex-direction: column; overflow: hidden; }
 .conversation-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 21px 25px; border-bottom: 1px solid var(--line); }
 .partner { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .partner-avatar-stage { display: block; flex: 0 0 auto; width: 48px; height: 48px; overflow: hidden; border: 1px solid rgba(32,53,50,.08); border-radius: 16px; background: #f8e7c2; transform-origin: center bottom; }
@@ -204,6 +204,11 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .note-speak-button:disabled { cursor: not-allowed; opacity: .52; }
 .note-speak-button:focus-visible { outline: 3px solid rgba(230,117,93,.55); outline-offset: 2px; }
 .message-list { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 22px; overflow-y: auto; overscroll-behavior: contain; padding: 27px clamp(18px, 5vw, 66px) 24px; scroll-behavior: smooth; }
+.conversation-resize-handle { display: flex; flex: 0 0 22px; align-items: center; justify-content: center; background: #faf8f0; cursor: ns-resize; touch-action: none; user-select: none; }
+.conversation-resize-handle::before { width: 42px; height: 4px; border-radius: 99px; background: #c5d1c3; content: ""; transition: background-color .16s ease, width .16s ease; }
+.conversation-resize-handle:hover::before, .conversation-resize-handle:focus-visible::before { width: 54px; background: var(--forest); }
+.conversation-resize-handle:focus-visible { outline: 3px solid rgba(230,117,93,.55); outline-offset: -3px; }
+.conversation.is-resizing, .conversation.is-resizing * { cursor: ns-resize !important; user-select: none; }
 .welcome-card { max-width: 510px; margin: auto; padding: 14px 16px; border: 1px dashed #c8d8ca; border-radius: 17px; background: #f4f8f0; text-align: center; }
 .welcome-symbol { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 auto 8px; border-radius: 50%; background: #e4eddf; color: var(--forest); }
 .welcome-symbol svg { width: 21px; height: 21px; }
@@ -265,7 +270,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .app-shell { padding: 20px 20px 25px; }
   .workspace { grid-template-columns: 225px minmax(0, 1fr); gap: 15px; }
   .settings-panel { padding: 21px 16px; }
-  .conversation { height: max(540px, calc(100dvh - 105px)); }
+  .conversation { height: max(620px, calc(100dvh - 85px)); }
   .message-list { padding-inline: 19px; }
   .voice-row { flex-wrap: wrap; }
   .voice-select-wrap { flex: 1 1 100%; }
@@ -307,7 +312,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .activity-field { grid-column: 1 / -1; }
   .scenario-hint { display: none; }
   .session-note { display: none; }
-  .conversation { height: max(540px, calc(100dvh - 160px)); border-radius: 18px; }
+  .conversation { height: max(620px, calc(100dvh - 130px)); border-radius: 18px; }
   .conversation-head { padding: 14px 15px; }
   .partner-avatar-stage { width: 40px; height: 40px; border-radius: 13px; }
   .partner-avatar { width: 40px; height: 40px; border-radius: 13px; }

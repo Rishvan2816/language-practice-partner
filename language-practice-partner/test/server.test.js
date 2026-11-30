@@ -12,7 +12,12 @@ let server;
 let baseUrl;
 
 before(async () => {
-  server = createServer({ apiKey: "" });
+  server = createServer({
+    apiKey: "",
+    supabaseUrl: "",
+    supabaseApiKey: "",
+    sessionSecret: "",
+  });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });

@@ -37,7 +37,7 @@ export default async (request) => {
 
   const target = new URL(`/api/${apiPath}`, backend.origin);
   for (const [key, value] of incoming.searchParams) {
-    target.searchParams.append(key, value);
+    if (key !== "path") target.searchParams.append(key, value);
   }
 
   const headers = new Headers(request.headers);

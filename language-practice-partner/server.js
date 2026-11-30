@@ -459,7 +459,7 @@ function createServer({
 
   async function refreshProgress(userId, accessToken) {
     const conversationsResult = await callSupabase(
-      "/rest/v1/conversations?select=payload",
+      `/rest/v1/conversations?select=payload&owner_id=eq.${encodeURIComponent(userId)}`,
       { accessToken },
     );
     if (!conversationsResult.ok || !Array.isArray(conversationsResult.data)) return false;
@@ -689,7 +689,7 @@ function createServer({
       if (!auth.user) return sendJson(response, auth.status, { error: auth.error });
       try {
         const result = await callSupabase(
-          "/rest/v1/conversations?select=id,payload,created_at,updated_at&order=updated_at.desc",
+          `/rest/v1/conversations?select=id,payload,created_at,updated_at&owner_id=eq.${encodeURIComponent(auth.user.id)}&order=updated_at.desc`,
           { accessToken: auth.accessToken },
         );
         if (!result.ok || !Array.isArray(result.data)) {
@@ -723,6 +723,7 @@ function createServer({
           prefer: "resolution=merge-duplicates,return=minimal",
           body: [{
             id: conversation.id,
+            owner_id: auth.user.id,
             created_at: conversation.createdAt,
             updated_at: conversation.updatedAt,
             payload: conversation,
@@ -766,6 +767,7 @@ function createServer({
           prefer: "resolution=merge-duplicates,return=minimal",
           body: conversations.map((conversation) => ({
             id: conversation.id,
+            owner_id: auth.user.id,
             created_at: conversation.createdAt,
             updated_at: conversation.updatedAt,
             payload: conversation,
@@ -788,7 +790,7 @@ function createServer({
       if (!auth.user) return sendJson(response, auth.status, { error: auth.error });
       try {
         const result = await callSupabase(
-          "/rest/v1/learner_progress?select=language,activity,sessions_started,messages_sent,updated_at&order=updated_at.desc",
+          `/rest/v1/learner_progress?select=language,activity,sessions_started,messages_sent,updated_at&user_id=eq.${encodeURIComponent(auth.user.id)}&order=updated_at.desc`,
           { accessToken: auth.accessToken },
         );
         if (!result.ok || !Array.isArray(result.data)) {

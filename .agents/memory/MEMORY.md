@@ -3,3 +3,4 @@
 - [Reply and practice languages](reply-and-practice-languages.md) — keep practice target separate; default replies and voice to English, with optional Japanese/Korean.
 - [Windows ZIP delivery](windows-zip-delivery.md) — provide an updated project ZIP with step-by-step PowerShell update instructions for releases.
 - [Netlify proxy compression](netlify-proxy-compression.md) — strip stale encoding headers when forwarding fetched responses through a Netlify function.
+- [Learner data privacy](learner-data-privacy.md) — public classroom access must never expose another learner’s chats or progress.

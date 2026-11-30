@@ -200,7 +200,7 @@ test("static app shell is served with security headers", async () => {
   assert.match(await response.text(), /Language Practice Partner/);
 });
 
-test("voice controls and illustrated avatars are served from the local app shell", async () => {
+test("account dashboard, voice controls, and illustrated avatars are served from the app shell", async () => {
   const page = await fetch(baseUrl).then((response) => response.text());
   for (const id of [
     "avatar-select",
@@ -217,11 +217,18 @@ test("voice controls and illustrated avatars are served from the local app shell
     "speech-status",
     "historic-language-warning",
     "account-status",
+    "auth-status",
     "account-form",
     "account-email",
     "account-password",
-    "account-sign-in",
-    "account-create",
+    "account-submit",
+    "tab-login",
+    "tab-register",
+    "dashboard-screen",
+    "dashboard-history-list",
+    "dashboard-start-practice",
+    "nav-dashboard",
+    "nav-practice",
     "account-sign-out",
     "import-device-chats",
     "progress-summary",
@@ -235,15 +242,15 @@ test("voice controls and illustrated avatars are served from the local app shell
   assert.match(page, /data-activity="partner-practice"/);
   assert.match(page, /data-activity="language-quiz"/);
   assert.match(page, /data-activity="self-introductions"/);
-  assert.match(page, /src="\/app\.js\?v=15"/);
-  assert.match(page, /href="\/styles\.css\?v=15"/);
+  assert.match(page, /src="\/app\.js\?v=16"/);
+  assert.match(page, /href="\/styles\.css\?v=16"/);
   assert.doesNotMatch(page.match(/<select id="reply-language"[\s\S]*?<\/select>/)?.[0] || "", /Tagalog|Taglish/);
   assert.doesNotMatch(page, /live conversation|live-voice|live-audio/i);
   assert.match(page, /value="Tagalog">Tagalog/);
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=15/);
+  assert.match(serviceWorker, /\/app\.js\?v=16/);
   assert.match(serviceWorker, /\/cloud-store\.js/);
   assert.match(serviceWorker, /\/chat-scroll\.js/);
   assert.doesNotMatch(serviceWorker, /live-audio|v=11/);

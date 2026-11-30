@@ -41,17 +41,32 @@
   const connection = $("#connection-status");
   const connectionLabel = $("#connection-label");
   const installButton = $("#install-button");
+  const appNav = $("#app-nav");
+  const accountNavButton = $("#nav-account");
+  const dashboardNavButton = $("#nav-dashboard");
+  const practiceNavButton = $("#nav-practice");
+  const authScreen = $("#auth-screen");
+  const practiceWorkspace = $("#practice-workspace");
+  const dashboardScreen = $("#dashboard-screen");
+  const dashboardEmail = $("#dashboard-email");
+  const dashboardSessions = $("#dashboard-sessions");
+  const dashboardMessages = $("#dashboard-messages");
+  const dashboardHistoryList = $("#dashboard-history-list");
+  const dashboardHistoryEmpty = $("#dashboard-history-empty");
+  const dashboardPracticeButton = $("#dashboard-start-practice");
+  const dashboardNewConversationButton = $("#dashboard-new-conversation");
+  const guestPracticeButton = $("#guest-practice");
+  const authTabs = [...document.querySelectorAll("[data-auth-mode]")];
   const scenarioHint = $("#scenario-hint");
   const activityHint = $("#activity-hint");
   const partnerContext = $("#partner-context");
   const historyList = $("#history-list");
   const historyEmpty = $("#history-empty");
   const accountStatus = $("#account-status");
+  const authStatus = $("#auth-status");
   const accountForm = $("#account-form");
-  const accountActions = $("#account-actions");
   const accountHint = $("#account-hint");
-  const accountSignInButton = $("#account-sign-in");
-  const accountCreateButton = $("#account-create");
+  const accountSubmitButton = $("#account-submit");
   const accountSignOutButton = $("#account-sign-out");
   const importDeviceChatsButton = $("#import-device-chats");
   const progressSummary = $("#progress-summary");
@@ -99,6 +114,7 @@
   let activeStorage = localStorage;
   let cloudUser = null;
   let cloudAuthConfigured = false;
+  let authMode = "login";
   let databaseReady = false;
   let deviceConversationsForImport = [];
   let sharedPracticeContent = new Map();
@@ -178,32 +194,64 @@
   }
 
   function setAccountStatus(message, kind = "") {
-    accountStatus.textContent = message;
-    accountStatus.dataset.kind = kind;
+    [accountStatus, authStatus].forEach((status) => {
+      if (!status) return;
+      status.textContent = message;
+      status.dataset.kind = kind;
+    });
   }
 
   function updateAccountPanel(configured) {
     const signedIn = Boolean(cloudUser);
     accountForm.hidden = signedIn;
-    accountActions.hidden = !signedIn;
     importDeviceChatsButton.hidden = !signedIn || deviceConversationsForImport.length === 0;
-    accountSignInButton.disabled = !configured || signedIn;
-    accountCreateButton.disabled = !configured || signedIn;
+    accountSubmitButton.disabled = !configured || signedIn;
     accountSignOutButton.disabled = !signedIn;
     progressSummary.hidden = !signedIn;
+    accountNavButton.hidden = signedIn;
+    dashboardNavButton.hidden = !signedIn;
+    practiceNavButton.hidden = !signedIn;
     if (signedIn) {
       setAccountStatus(`Signed in as ${cloudUser.email}. Your conversations sync to your private account.`, "success");
-      accountHint.textContent = "Your chat text is stored in your account and sent to Gemini when you ask for a reply. Use your own account on shared devices.";
+      accountHint.textContent = "Your password is handled securely by the sign-in service and is never stored by this app.";
       storageNote.textContent = "Your saved conversations sync to your private account and stay available on this device.";
+      dashboardEmail.textContent = cloudUser.email;
     } else if (configured) {
       setAccountStatus("Sign in or create an account to keep your chats and progress private across sessions.");
-      accountHint.textContent = "Chats remain on this device until you sign in. The app never stores your password; Supabase handles account sign-in.";
+      accountHint.textContent = "Your password is handled securely by the sign-in service and is never stored by this app.";
       storageNote.textContent = "Chats stay on this device until you sign in to sync them privately.";
     } else {
       setAccountStatus("Cloud sign-in is not configured yet. Device-only chats still work.");
-      accountHint.textContent = "The hosted setup needs the Supabase project settings and a private session secret before cloud accounts can be used.";
+      accountHint.textContent = "Cloud accounts will be available when the hosted sign-in service is configured.";
       storageNote.textContent = "Chats are saved on this device. Cloud sync will be available after the database setup.";
     }
+  }
+
+  function showAppView(view, { updateHash = true } = {}) {
+    const nextView = view === "dashboard" && !cloudUser ? "auth" : view;
+    authScreen.hidden = nextView !== "auth";
+    dashboardScreen.hidden = nextView !== "dashboard";
+    practiceWorkspace.hidden = nextView !== "practice";
+    appNav.hidden = nextView === "auth";
+    if (updateHash) {
+      const hash = nextView === "dashboard" ? "#dashboard" : nextView === "practice" ? "#practice" : "#login";
+      if (window.location.hash !== hash) window.history.replaceState(null, "", hash);
+    }
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode === "register" ? "register" : "login";
+    authTabs.forEach((tab) => {
+      const selected = tab.dataset.authMode === authMode;
+      tab.classList.toggle("is-active", selected);
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
+    $("#auth-card-title").textContent = authMode === "register"
+      ? "Create your account"
+      : "Sign in to your space";
+    accountSubmitButton.textContent = authMode === "register" ? "Create account" : "Log in";
+    $("#account-password").autocomplete = authMode === "register" ? "new-password" : "current-password";
   }
 
   function mergeConversations(first, second) {
@@ -222,12 +270,16 @@
   function renderProgress(items = []) {
     if (!cloudUser) {
       progressSummary.hidden = true;
+      dashboardSessions.textContent = "0";
+      dashboardMessages.textContent = "0";
       return;
     }
     const sessions = items.reduce((total, item) => total + Number(item.sessions_started || 0), 0);
     const messagesSent = items.reduce((total, item) => total + Number(item.messages_sent || 0), 0);
     progressSummary.hidden = false;
     progressSummary.textContent = `${sessions} practice ${sessions === 1 ? "session" : "sessions"} · ${messagesSent} messages sent`;
+    dashboardSessions.textContent = String(sessions);
+    dashboardMessages.textContent = String(messagesSent);
   }
 
   async function refreshCloudProgress() {
@@ -341,6 +393,8 @@
     } catch (error) {
       setAccountStatus(error.message || "Signed in, but saved conversations could not be loaded.", "error");
     }
+    renderDashboardHistory();
+    showAppView("dashboard");
   }
 
   async function initializeCloudSession() {
@@ -349,10 +403,13 @@
       updateAccountPanel(result.configured === true);
       if (result.authenticated && result.user) {
         await activateCloudUser(result.user);
+      } else {
+        showAppView(window.location.hash === "#practice" ? "practice" : "auth", { updateHash: false });
       }
     } catch {
       updateAccountPanel(false);
       setAccountStatus("The account service could not be reached. Device-only chats still work.", "error");
+      showAppView(window.location.hash === "#practice" ? "practice" : "auth", { updateHash: false });
     }
   }
 
@@ -410,6 +467,8 @@
     redrawConversationState();
     updateAccountPanel(true);
     setAccountStatus("Signed out. Your private cloud conversations remain in your account.", "success");
+    renderDashboardHistory();
+    showAppView("auth");
   }
 
 
@@ -460,6 +519,29 @@
 
       button.append(title, date);
       historyList.append(button);
+    }
+    renderDashboardHistory();
+  }
+
+  function renderDashboardHistory() {
+    dashboardHistoryList.replaceChildren();
+    const ordered = cloudUser
+      ? [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+      : [];
+    dashboardHistoryEmpty.hidden = ordered.length > 0;
+    for (const conversation of ordered) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "dashboard-conversation";
+      button.dataset.conversationId = conversation.id;
+      const title = document.createElement("span");
+      title.className = "dashboard-conversation-title";
+      title.textContent = conversationTitle(conversation);
+      const meta = document.createElement("span");
+      meta.className = "dashboard-conversation-meta";
+      meta.textContent = `${conversation.settings.language} · ${formatConversationDate(conversation.updatedAt)}`;
+      button.append(title, meta);
+      dashboardHistoryList.append(button);
     }
   }
 
@@ -1282,8 +1364,7 @@
     }
     const email = $("#account-email").value.trim();
     const password = $("#account-password").value;
-    accountSignInButton.disabled = true;
-    accountCreateButton.disabled = true;
+    accountSubmitButton.disabled = true;
     setAccountStatus("Signing in…");
     try {
       const result = await window.CloudStore.signIn(email, password);
@@ -1292,21 +1373,19 @@
     } catch (error) {
       setAccountStatus(error.message || "Sign-in failed. Check your details and try again.", "error");
     } finally {
-      accountSignInButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
-      accountCreateButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
+      accountSubmitButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
     }
   }
 
-  async function createCloudAccount() {
+  async function createCloudAccount(event) {
+    event.preventDefault();
     if (!cloudAuthConfigured) {
       setAccountStatus("Cloud sign-in is not configured yet. Device-only chats still work.", "error");
       return;
     }
     const email = $("#account-email").value.trim();
     const password = $("#account-password").value;
-    if (!accountForm.reportValidity()) return;
-    accountSignInButton.disabled = true;
-    accountCreateButton.disabled = true;
+    accountSubmitButton.disabled = true;
     setAccountStatus("Creating your private account…");
     try {
       const result = await window.CloudStore.createAccount(email, password);
@@ -1314,6 +1393,7 @@
       if (result.authenticated && result.user) {
         await activateCloudUser(result.user);
       } else {
+        setAuthMode("login");
         setAccountStatus(
           result.message || "Check your email to confirm the account, then sign in.",
           "success"
@@ -1322,8 +1402,7 @@
     } catch (error) {
       setAccountStatus(error.message || "The account could not be created. Try again.", "error");
     } finally {
-      accountSignInButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
-      accountCreateButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
+      accountSubmitButton.disabled = !cloudAuthConfigured || Boolean(cloudUser);
     }
   }
 
@@ -1529,13 +1608,43 @@
   });
   $("#new-session").addEventListener("click", startNewConversation);
   $("#new-conversation").addEventListener("click", startNewConversation);
-  accountForm.addEventListener("submit", signInToCloud);
-  accountCreateButton.addEventListener("click", createCloudAccount);
+  authTabs.forEach((tab) => {
+    tab.addEventListener("click", () => setAuthMode(tab.dataset.authMode));
+    tab.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      const nextIndex = (authTabs.indexOf(tab) + (event.key === "ArrowRight" ? 1 : authTabs.length - 1)) % authTabs.length;
+      authTabs[nextIndex].focus();
+      setAuthMode(authTabs[nextIndex].dataset.authMode);
+    });
+  });
+  accountForm.addEventListener("submit", (event) => {
+    if (authMode === "register") createCloudAccount(event);
+    else signInToCloud(event);
+  });
   accountSignOutButton.addEventListener("click", signOutCloudAccount);
   importDeviceChatsButton.addEventListener("click", importDeviceConversations);
+  dashboardNavButton.addEventListener("click", () => showAppView("dashboard"));
+  practiceNavButton.addEventListener("click", () => showAppView("practice"));
+  accountNavButton.addEventListener("click", () => {
+    setAuthMode("login");
+    showAppView("auth");
+  });
+  dashboardPracticeButton.addEventListener("click", () => showAppView("practice"));
+  guestPracticeButton.addEventListener("click", () => showAppView("practice"));
+  dashboardNewConversationButton.addEventListener("click", () => {
+    startNewConversation();
+    showAppView("practice");
+  });
   historyList.addEventListener("click", (event) => {
     const button = event.target.closest("[data-conversation-id]");
     if (button) openConversation(button.dataset.conversationId);
+  });
+  dashboardHistoryList.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-conversation-id]");
+    if (!button) return;
+    showAppView("practice");
+    openConversation(button.dataset.conversationId);
   });
   messageList.addEventListener("click", (event) => {
     const speakButton = event.target.closest("[data-speak-text]");
@@ -1588,6 +1697,8 @@
   });
 
   restoreState();
+  setAuthMode("login");
+  showAppView(window.location.hash === "#practice" ? "practice" : "auth", { updateHash: false });
   updateAccountPanel(false);
   initializeVoiceControls();
   renderHistory();

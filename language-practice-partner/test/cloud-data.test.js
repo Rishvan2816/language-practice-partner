@@ -105,6 +105,93 @@ function makeSupabaseMock() {
   return { fetch, calls, rows, getProgress: () => progressRows };
 }
 
+function makeIsolatedSupabaseMock() {
+  const usersByEmail = new Map();
+  const usersByToken = new Map();
+  const passwordsByEmail = new Map();
+  const conversations = new Map();
+  const progress = new Map();
+  const calls = [];
+  let userSequence = 0;
+
+  function createSession(user) {
+    const accessToken = `access-${user.id}`;
+    const refreshToken = `refresh-${user.id}`;
+    usersByToken.set(accessToken, user);
+    return { access_token: accessToken, refresh_token: refreshToken, expires_in: 3600 };
+  }
+
+  const fetch = async (url, options = {}) => {
+    const parsed = new URL(url);
+    const method = options.method || "GET";
+    const body = options.body ? JSON.parse(options.body) : null;
+    const token = options.headers?.Authorization?.replace(/^Bearer /, "") || "";
+    const caller = usersByToken.get(token);
+    calls.push({
+      path: `${parsed.pathname}${parsed.search}`,
+      method,
+      userId: caller?.id || "",
+      body,
+    });
+
+    if (parsed.pathname === "/auth/v1/signup" && method === "POST") {
+      if (usersByEmail.has(body.email)) return jsonResponse({ message: "already registered" }, 400);
+      userSequence += 1;
+      const user = {
+        id: `00000000-0000-4000-8000-${String(userSequence).padStart(12, "0")}`,
+        email: body.email,
+      };
+      usersByEmail.set(body.email, user);
+      passwordsByEmail.set(body.email, body.password);
+      return jsonResponse(createSession(user));
+    }
+    if (parsed.pathname === "/auth/v1/token" && method === "POST") {
+      const user = usersByEmail.get(body.email);
+      if (!user || passwordsByEmail.get(body.email) !== body.password) {
+        return jsonResponse({ message: "invalid login" }, 401);
+      }
+      return jsonResponse(createSession(user));
+    }
+    if (parsed.pathname === "/auth/v1/user") {
+      return caller ? jsonResponse(caller) : jsonResponse({ message: "invalid token" }, 401);
+    }
+    if (parsed.pathname === "/rest/v1/conversations") {
+      if (!caller) return jsonResponse({ message: "not signed in" }, 401);
+      if (method === "GET") {
+        return jsonResponse([...conversations.values()].filter((row) => row.owner_id === caller.id));
+      }
+      if (method === "POST") {
+        for (const row of body) {
+          const existing = conversations.get(row.id);
+          if (row.owner_id !== caller.id || (existing && existing.owner_id !== caller.id)) {
+            return jsonResponse({ message: "row-level security denied this write" }, 403);
+          }
+        }
+        for (const row of body) conversations.set(row.id, { ...row });
+        return new Response(null, { status: 204 });
+      }
+    }
+    if (parsed.pathname === "/rest/v1/learner_progress") {
+      if (!caller) return jsonResponse({ message: "not signed in" }, 401);
+      if (method === "GET") {
+        return jsonResponse([...progress.values()].filter((row) => row.user_id === caller.id));
+      }
+      if (method === "POST") {
+        for (const row of body) {
+          if (row.user_id !== caller.id) {
+            return jsonResponse({ message: "row-level security denied this write" }, 403);
+          }
+          progress.set(`${row.user_id}:${row.language}:${row.activity}`, { ...row });
+        }
+        return new Response(null, { status: 204 });
+      }
+    }
+    return jsonResponse({ message: "Unexpected test route" }, 404);
+  };
+
+  return { fetch, calls, conversations, progress };
+}
+
 test("conversation sync sanitizes ids, settings, and message history", () => {
   const valid = sanitizeConversation({
     ...conversation(),
@@ -192,6 +279,99 @@ test("authenticated conversation sync uses a private encrypted cookie and update
   }).then((response) => response.json());
   assert.equal(savedList.items.length, 1);
   assert.equal(savedList.items[0].id, "chat-1");
+});
+
+test("two learners can only read or overwrite their own saved conversations and progress", async (t) => {
+  const supabase = makeIsolatedSupabaseMock();
+  const server = createServer({
+    supabaseUrl: "https://project.supabase.co",
+    supabaseApiKey: "sb_publishable_test-key",
+    sessionSecret,
+    supabaseFetchImpl: supabase.fetch,
+    production: true,
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  }));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  async function register(email) {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: "private-test-password" }),
+    });
+    assert.equal(response.status, 201);
+    return {
+      cookie: response.headers.get("set-cookie").split(";")[0],
+      user: (await response.json()).user,
+    };
+  }
+
+  async function saveFor(account, item) {
+    return fetch(`${baseUrl}/api/conversations`, {
+      method: "PUT",
+      headers: {
+        Cookie: account.cookie,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ conversation: item }),
+    });
+  }
+
+  async function getFor(account, path) {
+    return fetch(`${baseUrl}${path}`, { headers: { Cookie: account.cookie } });
+  }
+
+  const learnerOne = await register("learner-one@example.test");
+  const learnerTwo = await register("learner-two@example.test");
+  const login = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: "learner-one@example.test",
+      password: "private-test-password",
+    }),
+  });
+  assert.equal(login.status, 200);
+  assert.equal((await login.json()).user.id, learnerOne.user.id);
+  const firstChat = conversation("learner-one-chat");
+  const secondChat = conversation("learner-two-chat");
+  assert.equal((await saveFor(learnerOne, firstChat)).status, 200);
+  assert.equal((await saveFor(learnerTwo, secondChat)).status, 200);
+
+  const learnerOneChats = await getFor(learnerOne, "/api/conversations").then((response) => response.json());
+  const learnerTwoChats = await getFor(learnerTwo, "/api/conversations").then((response) => response.json());
+  assert.deepEqual(learnerOneChats.items.map((item) => item.id), ["learner-one-chat"]);
+  assert.deepEqual(learnerTwoChats.items.map((item) => item.id), ["learner-two-chat"]);
+
+  const learnerOneProgress = await getFor(learnerOne, "/api/progress").then((response) => response.json());
+  const learnerTwoProgress = await getFor(learnerTwo, "/api/progress").then((response) => response.json());
+  assert.ok(learnerOneProgress.items.length > 0);
+  assert.ok(learnerTwoProgress.items.length > 0);
+  assert.equal(
+    supabase.calls.some((call) => call.userId === learnerOne.user.id && call.path.includes("learner-two-chat")),
+    false,
+  );
+
+  const overwriteAttempt = await saveFor(learnerTwo, firstChat);
+  assert.equal(overwriteAttempt.status, 503);
+  const learnerOneAfterAttempt = await getFor(learnerOne, "/api/conversations").then((response) => response.json());
+  assert.deepEqual(learnerOneAfterAttempt.items.map((item) => item.id), ["learner-one-chat"]);
+
+  const unauthenticated = await fetch(`${baseUrl}/api/conversations`);
+  assert.equal(unauthenticated.status, 401);
+  const conversationReads = supabase.calls.filter((call) =>
+    call.method === "GET" && call.path.startsWith("/rest/v1/conversations")
+  );
+  assert.ok(conversationReads.some((call) => call.path.includes(`owner_id=eq.${learnerOne.user.id}`)));
+  assert.ok(conversationReads.some((call) => call.path.includes(`owner_id=eq.${learnerTwo.user.id}`)));
+  const progressReads = supabase.calls.filter((call) =>
+    call.method === "GET" && call.path.startsWith("/rest/v1/learner_progress")
+  );
+  assert.ok(progressReads.some((call) => call.path.includes(`user_id=eq.${learnerOne.user.id}`)));
+  assert.ok(progressReads.some((call) => call.path.includes(`user_id=eq.${learnerTwo.user.id}`)));
 });
 
 test("chat prompts use the shared practice guidance stored in PostgreSQL", async (t) => {

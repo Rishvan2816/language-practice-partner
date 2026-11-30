@@ -8,14 +8,14 @@
   <title>Say Something — Language Practice Partner</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=15">
+  <link rel="stylesheet" href="/styles.css?v=16">
   <script src="/conversation-store.js" defer></script>
   <script src="/cloud-store.js" defer></script>
   <script src="/partner-settings.js" defer></script>
   <script src="/speech-animation.js" defer></script>
   <script src="/speech-playback.js" defer></script>
   <script src="/chat-scroll.js" defer></script>
-  <script src="/app.js?v=15" defer></script>
+  <script src="/app.js?v=16" defer></script>
 </head>
 <body>
   <main class="app-shell">
@@ -27,6 +27,11 @@
         <span><span class="brand-name">Say Something</span><span class="brand-note">Your language practice space</span></span>
       </a>
       <div class="top-actions">
+        <nav class="app-nav" id="app-nav" aria-label="Primary navigation" hidden>
+          <button class="app-nav-button" id="nav-account" type="button">Log in</button>
+          <button class="app-nav-button" id="nav-dashboard" type="button">Dashboard</button>
+          <button class="app-nav-button" id="nav-practice" type="button">Practice</button>
+        </nav>
         <div class="connection" id="connection-status" role="status" aria-live="polite">
           <span class="connection-dot" aria-hidden="true"></span><span id="connection-label">Checking partner…</span>
         </div>
@@ -37,7 +42,42 @@
       </div>
     </header>
 
-    <div class="workspace">
+    <section class="auth-screen" id="auth-screen" aria-labelledby="auth-heading">
+      <div class="auth-story">
+        <p class="eyebrow">Your private practice space</p>
+        <h1 id="auth-heading">A little practice goes a long way.</h1>
+        <p>Pick up a language, try a short conversation, and keep your progress together in one private account.</p>
+        <div class="auth-promise">
+          <span class="auth-promise-icon" aria-hidden="true">✓</span>
+          <span>Your saved conversations are private to your account.</span>
+        </div>
+      </div>
+      <section class="auth-card" aria-labelledby="auth-card-title">
+        <div class="auth-card-heading">
+          <p class="eyebrow">Welcome to Say Something</p>
+          <h2 id="auth-card-title">Sign in to your space</h2>
+          <p>Save your conversations and continue practicing on another device.</p>
+        </div>
+        <div class="auth-tabs" role="tablist" aria-label="Account access">
+          <button class="auth-tab is-active" id="tab-login" type="button" role="tab" aria-selected="true" aria-controls="account-form" data-auth-mode="login">Log in</button>
+          <button class="auth-tab" id="tab-register" type="button" role="tab" aria-selected="false" aria-controls="account-form" data-auth-mode="register" tabindex="-1">Create account</button>
+        </div>
+        <p class="account-status auth-status" id="auth-status" role="status" aria-live="polite">
+          Sign in or create an account to keep your chats and progress private.
+        </p>
+        <form class="account-form auth-form" id="account-form">
+          <label for="account-email">Email address</label>
+          <input id="account-email" name="email" type="email" autocomplete="username" maxlength="254" placeholder="you@example.com" required>
+          <label for="account-password">Password</label>
+          <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="At least 8 characters" required>
+          <button class="account-button account-button-primary auth-submit" id="account-submit" type="submit">Log in</button>
+        </form>
+        <p class="account-hint auth-hint" id="account-hint">Your password is handled securely by the sign-in service and is never stored by this app.</p>
+        <button class="guest-practice-button" id="guest-practice" type="button">Continue without an account</button>
+      </section>
+    </section>
+
+    <div class="workspace" id="practice-workspace" hidden>
       <aside class="settings-panel" aria-labelledby="settings-title">
         <div class="settings-intro">
           <div class="settings-intro-copy">
@@ -46,35 +86,6 @@
             <p class="settings-copy">Pick a few details, then start wherever feels easy. There’s no perfect way to begin.</p>
           </div>
         </div>
-        <section class="account-section" aria-labelledby="account-title">
-          <div class="account-heading">
-            <div>
-              <p class="eyebrow">Private cloud history</p>
-              <h2 class="history-title" id="account-title">Sync your practice</h2>
-            </div>
-          </div>
-          <p class="account-status" id="account-status" role="status" aria-live="polite">
-            Sign in or create an account to keep your chats and progress private across sessions.
-          </p>
-          <form class="account-form" id="account-form">
-            <label for="account-email">Email</label>
-            <input id="account-email" name="email" type="email" autocomplete="username" maxlength="254" required>
-            <label for="account-password">Password</label>
-            <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
-            <div class="account-buttons">
-              <button class="account-button account-button-primary" id="account-sign-in" type="submit">Sign in</button>
-              <button class="account-button" id="account-create" type="button">Create account</button>
-            </div>
-          </form>
-          <div class="account-actions" id="account-actions" hidden>
-            <button class="account-button" id="import-device-chats" type="button" hidden>Import device chats</button>
-            <button class="account-button" id="account-sign-out" type="button">Sign out</button>
-          </div>
-          <p class="account-hint" id="account-hint">
-            Chat text is stored in your account when signed in and is sent to Gemini when you ask for a reply. Use your own account on shared devices.
-          </p>
-          <p class="progress-summary" id="progress-summary" hidden></p>
-        </section>
         <section class="history-section" aria-labelledby="history-title">
           <div class="history-heading">
             <div>
@@ -243,6 +254,45 @@
         </div>
       </section>
     </div>
+
+    <section class="dashboard-screen" id="dashboard-screen" aria-labelledby="dashboard-title" hidden>
+      <header class="dashboard-header">
+        <div>
+          <p class="eyebrow">Your private practice space</p>
+          <h1 id="dashboard-title">Welcome back</h1>
+          <p class="dashboard-email" id="dashboard-email"></p>
+        </div>
+        <div class="dashboard-actions">
+          <button class="account-button" id="import-device-chats" type="button" hidden>Import device chats</button>
+          <button class="account-button" id="account-sign-out" type="button">Sign out</button>
+          <button class="dashboard-primary-button" id="dashboard-start-practice" type="button">Start practicing</button>
+        </div>
+      </header>
+      <p class="account-status dashboard-status" id="account-status" role="status" aria-live="polite"></p>
+      <div class="dashboard-stats" aria-label="Your practice progress">
+        <article class="dashboard-stat">
+          <span>Practice sessions</span>
+          <strong id="dashboard-sessions">0</strong>
+        </article>
+        <article class="dashboard-stat">
+          <span>Messages sent</span>
+          <strong id="dashboard-messages">0</strong>
+        </article>
+        <p class="progress-summary" id="progress-summary" hidden></p>
+      </div>
+      <section class="dashboard-history" aria-labelledby="dashboard-history-title">
+        <div class="dashboard-section-heading">
+          <div>
+            <p class="eyebrow">Only visible to you</p>
+            <h2 id="dashboard-history-title">Your recent conversations</h2>
+          </div>
+          <button class="dashboard-secondary-button" id="dashboard-new-conversation" type="button">New conversation</button>
+        </div>
+        <p class="dashboard-history-empty" id="dashboard-history-empty">Your saved conversations will appear here after you practice.</p>
+        <div class="dashboard-history-list" id="dashboard-history-list" aria-label="Your private saved conversations"></div>
+      </section>
+      <p class="dashboard-privacy-note">Your saved chats and progress belong to your account. Other learners cannot view them.</p>
+    </section>
   </main>
 </body>
 </html>

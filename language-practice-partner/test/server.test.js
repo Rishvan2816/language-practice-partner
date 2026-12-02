@@ -419,7 +419,9 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   assert.match(page, /data-activity="language-quiz"/);
   assert.match(page, /data-activity="self-introductions"/);
   assert.match(page, /src="\/app\.js\?v=20"/);
-  assert.match(page, /href="\/styles\.css\?v=19"/);
+  assert.match(page, /href="\/styles\.css\?v=20"/);
+  assert.match(page, /data-tutor-stage[^>]*data-tutor-state="idle"/);
+  assert.match(page, /id="tutor-state-label"/);
   assert.match(page, /<details class="history-section" aria-labelledby="history-title">/);
   assert.match(page, /<summary class="advanced-settings-summary">More settings<\/summary>/);
   assert.match(page, /id="reply-language"/);

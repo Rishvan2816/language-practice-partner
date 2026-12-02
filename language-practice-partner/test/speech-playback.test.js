@@ -131,6 +131,32 @@ test("replacing or stopping a preview cancels it and ignores stale callbacks", (
   assert.equal(states.at(-1), false);
 });
 
+test("playback errors and synchronous failures always clear the speaking state", () => {
+  const synthesis = createFakeSynthesis();
+  const states = [];
+  const errors = [];
+  const playback = createSpeechPlayback({
+    synthesis,
+    Utterance: FakeUtterance,
+    getVoice: () => undefined,
+    getPartner: () => PARTNERS.sunny,
+    getLocale: () => SPEECH_LOCALES.English,
+    onStateChange: (state) => states.push(state),
+    onError: (contentType, event) => errors.push([contentType, event.error]),
+  });
+
+  playback.speak("Hello there", { contentType: "reply" });
+  synthesis.utterances[0].onerror({ error: "interrupted" });
+  assert.equal(states.at(-1), false);
+  assert.deepEqual(errors, [["reply", "interrupted"]]);
+
+  synthesis.speak = () => {
+    throw new Error("playback unavailable");
+  };
+  assert.equal(playback.speak("Try again", { contentType: "reply" }), false);
+  assert.equal(states.at(-1), false);
+});
+
 test("word boundaries are reported only for the active utterance while it is speaking", () => {
   const synthesis = createFakeSynthesis();
   const boundaries = [];

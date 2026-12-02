@@ -4,7 +4,7 @@ const CACHE_NAME = "say-something-shell-v20";
 const APP_SHELL = [
   "/",
   "/index.html",
-  "/styles.css?v=19",
+  "/styles.css?v=20",
   "/conversation-store.js",
   "/cloud-store.js",
   "/partner-settings.js",

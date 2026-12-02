@@ -7,6 +7,7 @@ const { createSpeechAnimation } = require("../public/speech-animation");
 function createImage() {
   const classes = new Set();
   const stage = {
+    dataset: {},
     classList: {
       toggle(name, enabled) {
         if (enabled) classes.add(name);
@@ -74,4 +75,22 @@ test("reduced motion keeps the character still while speech continues", () => {
   assert.equal(intervalStarted, false);
   assert.equal(image.stage.classList.contains("is-speaking"), false);
   assert.equal(image.src, "/avatars/sunny.svg");
+});
+
+test("tutor state transitions mark listening and thinking, then clear to idle", () => {
+  const image = createImage();
+  const animation = createSpeechAnimation({ getImages: () => [image] });
+
+  animation.setState("listening");
+  assert.equal(image.stage.dataset.tutorState, "listening");
+  assert.equal(image.stage.classList.contains("is-listening"), true);
+
+  animation.setState("thinking");
+  assert.equal(image.stage.dataset.tutorState, "thinking");
+  assert.equal(image.stage.classList.contains("is-listening"), false);
+  assert.equal(image.stage.classList.contains("is-thinking"), true);
+
+  animation.setState("idle");
+  assert.equal(image.stage.dataset.tutorState, "idle");
+  assert.equal(image.stage.classList.contains("is-thinking"), false);
 });

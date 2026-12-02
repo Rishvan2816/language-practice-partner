@@ -180,9 +180,27 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .conversation { position: relative; display: flex; height: min(920px, max(620px, calc(100dvh - 85px))); min-height: 480px; flex-direction: column; overflow: hidden; }
 .conversation-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 21px 25px; border-bottom: 1px solid var(--line); }
 .partner { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.partner-avatar-stage { display: block; flex: 0 0 auto; width: 48px; height: 48px; overflow: hidden; border: 1px solid rgba(32,53,50,.08); border-radius: 16px; background: #f8e7c2; transform-origin: center bottom; }
-.partner-avatar { display: block; flex: 0 0 auto; width: 48px; height: 48px; border: 1px solid rgba(32,53,50,.08); border-radius: 16px; background: #f8e7c2; object-fit: cover; }
-.partner-avatar-stage.is-speaking, .message-avatar.is-speaking { animation: partner-bob .38s ease-in-out infinite alternate; }
+.tutor-stage { display: flex; min-height: 142px; flex: 0 0 auto; align-items: center; gap: 20px; padding: 15px 25px 17px; border-bottom: 1px solid var(--line); background: linear-gradient(105deg, #f7f0df, #f8f7ee 58%, #edf4e9); transition: background .2s ease; }
+.tutor-stage[data-tutor-state="listening"] { background: linear-gradient(105deg, #e7f2e5, #f8f7ee 62%, #edf4e9); }
+.tutor-stage[data-tutor-state="thinking"] { background: linear-gradient(105deg, #f7edda, #f8f7ee 62%, #f1f0e8); }
+.tutor-stage[data-tutor-state="speaking"] { background: linear-gradient(105deg, #f8e8dd, #f8f7ee 62%, #f5eee6); }
+.partner-avatar-stage { position: relative; display: grid; flex: 0 0 auto; place-items: center; width: 112px; height: 112px; border: 1px solid rgba(32,53,50,.1); border-radius: 29px; background: #f8e7c2; box-shadow: 0 5px 14px rgba(125,91,49,.12); transform-origin: center bottom; transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.partner-avatar { display: block; width: 104px; height: 104px; border: 0; border-radius: 24px; background: #f8e7c2; object-fit: cover; }
+.tutor-stage-copy { min-width: 0; }
+.tutor-stage-eyebrow { margin: 0 0 4px; color: var(--forest); font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.tutor-partner-name { margin: 0; font-family: var(--font-display); font-size: 25px; font-weight: 600; letter-spacing: -.4px; }
+.tutor-state-label { display: inline-flex; min-height: 26px; align-items: center; margin: 8px 0 0; padding: 4px 10px; border: 1px solid rgba(32,53,50,.1); border-radius: 999px; background: rgba(255,253,248,.82); color: var(--forest-dark); font-size: 11px; font-weight: 700; line-height: 1.25; }
+.partner-avatar-stage[data-tutor-state="idle"] { border-color: #e3c984; background: #f8e7c2; }
+.partner-avatar-stage[data-tutor-state="listening"] { border-color: #8ab79c; background: #e2f0e3; box-shadow: 0 0 0 4px rgba(103,158,121,.12), 0 5px 14px rgba(55,105,71,.12); }
+.partner-avatar-stage[data-tutor-state="listening"]::after { position: absolute; inset: -5px; border: 1px solid rgba(75,140,96,.46); border-radius: 29px; content: ""; animation: listening-ring 1.8s ease-out infinite; pointer-events: none; }
+.partner-avatar-stage[data-tutor-state="thinking"] { border-color: #d6b474; background: #f7edda; }
+.partner-avatar-stage[data-tutor-state="thinking"] .partner-avatar { animation: tutor-thinking 1.5s ease-in-out infinite; }
+.partner-avatar-stage[data-tutor-state="speaking"], .partner-avatar-stage.is-speaking { border-color: #de987f; background: #f9e4d9; box-shadow: 0 0 0 4px rgba(222,125,91,.11), 0 5px 14px rgba(125,76,50,.12); }
+.partner-avatar-stage[data-tutor-state="speaking"] .partner-avatar, .partner-avatar-stage.is-speaking .partner-avatar, .message-avatar.is-speaking { animation: partner-bob .38s ease-in-out infinite alternate; }
+.tutor-stage[data-tutor-state="listening"] .tutor-state-label { border-color: #b9d3bb; color: #315846; }
+.tutor-stage[data-tutor-state="thinking"] .tutor-state-label { border-color: #e5d4a8; color: #75602d; }
+.tutor-stage[data-tutor-state="speaking"] .tutor-state-label { border-color: #ebc8b8; color: #925440; }
+.message-avatar.is-speaking { animation: partner-bob .38s ease-in-out infinite alternate; }
 .partner-title { margin: 0; font-size: 14px; font-weight: 750; }
 .partner-subtitle { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
 .secondary-button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: #53615b; font-size: 12px; font-weight: 650; white-space: nowrap; }
@@ -283,6 +301,8 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 @keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes pulse { 0%, 60%, 100% { opacity: .35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 @keyframes partner-bob { from { transform: translateY(0) rotate(-1deg); } to { transform: translateY(-3px) rotate(1deg); } }
+@keyframes listening-ring { from { opacity: .7; transform: scale(.98); } to { opacity: 0; transform: scale(1.08); } }
+@keyframes tutor-thinking { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
 @media (max-width: 820px) {
   .app-shell { padding: 20px 20px 25px; }
   .workspace { grid-template-columns: 225px minmax(0, 1fr); gap: 15px; }
@@ -331,8 +351,13 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .session-note { display: none; }
   .conversation { height: max(620px, calc(100dvh - 130px)); border-radius: 18px; }
   .conversation-head { padding: 14px 15px; }
-  .partner-avatar-stage { width: 40px; height: 40px; border-radius: 13px; }
-  .partner-avatar { width: 40px; height: 40px; border-radius: 13px; }
+  .tutor-stage { min-height: 104px; gap: 14px; padding: 11px 15px 13px; }
+  .partner-avatar-stage { width: 84px; height: 84px; border-radius: 23px; }
+  .partner-avatar { width: 76px; height: 76px; border-radius: 18px; }
+  .tutor-stage-eyebrow { font-size: 9px; }
+  .tutor-partner-name { font-size: 21px; }
+  .tutor-state-label { min-height: 24px; margin-top: 6px; padding: 3px 8px; font-size: 10px; }
+  .partner-avatar-stage[data-tutor-state="listening"]::after { inset: -4px; border-radius: 25px; }
   .secondary-button { padding: 8px 9px; font-size: 11px; }
   .voice-tools { grid-template-columns: minmax(0, 1fr); gap: 11px; padding: 12px 15px; }
   .voice-row { flex-wrap: wrap; }

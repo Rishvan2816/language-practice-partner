@@ -75,6 +75,9 @@
   const storageNote = $("#storage-note");
   const avatarSelect = $("#avatar-select");
   const partnerPortrait = $("#partner-portrait");
+  const tutorStage = $("[data-tutor-stage]");
+  const tutorPartnerName = $("#tutor-partner-name");
+  const tutorStateLabel = $("#tutor-state-label");
   const historicLanguageWarning = $("#historic-language-warning");
   const voiceSelect = $("#voice-select");
   const previewPartnerButton = $("#preview-partner");
@@ -107,6 +110,7 @@
   let recognitionBaseText = "";
   let listening = false;
   let speaking = false;
+  let tutorState = "idle";
   let unsupportedActiveLanguage = "";
   let availableVoices = [];
   let compatibleVoices = [];
@@ -734,6 +738,19 @@
     speechStatus.classList.toggle("error", isError);
   }
 
+  function setTutorState(state) {
+    const labels = {
+      idle: "Ready when you are",
+      listening: "Listening to you",
+      thinking: "Thinking of a reply",
+      speaking: "Speaking",
+    };
+    tutorState = Object.hasOwn(labels, state) ? state : "idle";
+    if (tutorStage) tutorStage.dataset.tutorState = tutorState;
+    if (tutorStateLabel) tutorStateLabel.textContent = labels[tutorState];
+    speechAnimation.setState(tutorState);
+  }
+
   function clearSpokenWordHighlight() {
     activeSpokenWord?.classList.remove("is-spoken-word-active");
     activeSpokenWord = null;
@@ -802,9 +819,12 @@
   }
 
   function renderPartnerAvatar() {
+    const partner = avatarChoices[voicePreferences.avatar] || avatarChoices.sunny;
     if (partnerPortrait) {
       configurePartnerImage(partnerPortrait, voicePreferences.avatar);
     }
+    if (tutorPartnerName) tutorPartnerName.textContent = partner.label;
+    if (tutorStage) tutorStage.setAttribute("aria-label", `${partner.label}, your AI practice tutor`);
     if (avatarSelect) avatarSelect.value = voicePreferences.avatar;
   }
 
@@ -941,10 +961,11 @@
             clearSpokenWordHighlight();
             speechAnimation.stop();
           }
+          setTutorState(isSpeaking ? "speaking" : listening ? "listening" : busy ? "thinking" : "idle");
           refreshSpeechControls();
         },
         onStart: (contentType) => {
-          speechAnimation.setSpeaking(true);
+          setTutorState("speaking");
           setSpeechStatus(`Speaking ${contentType}. Choose Stop speaking to end playback.`);
         },
         onWordBoundary: (contentType, event, boundaryTarget) => {
@@ -995,6 +1016,7 @@
     }
     speaking = false;
     speechAnimation.stop();
+    setTutorState(listening ? "listening" : busy ? "thinking" : "idle");
     refreshSpeechControls();
   }
 
@@ -1105,8 +1127,12 @@
     recognitionBaseText = "";
     refreshSpeechControls();
 
-    if (failed) return;
+    if (failed) {
+      setTutorState(busy ? "thinking" : "idle");
+      return;
+    }
     if (!transcript) {
+      setTutorState("idle");
       updateTranscriptDisplay("");
       setSpeechStatus(wasStopping
         ? "No speech was recognized. Try again or type your message."
@@ -1119,6 +1145,7 @@
     resizeInput();
     updateTranscriptDisplay(transcript);
     setSpeechStatus("Sending your voice message…");
+    setTutorState("thinking");
     void sendMessage(message, { speakReply: true });
   }
 
@@ -1147,6 +1174,7 @@
       recognition.onstart = () => {
         if (run !== recognitionRun) return;
         listening = true;
+        setTutorState("listening");
         refreshSpeechControls();
         setSpeechStatus("Listening. Speak naturally, then choose Stop & send when you are done.");
       };
@@ -1176,6 +1204,7 @@
         if (run !== recognitionRun || recognitionStopping && event.error === "aborted") return;
         recognitionFailed = true;
         listening = false;
+        setTutorState(busy ? "thinking" : "idle");
         updateTranscriptDisplay(recognitionFinalText);
         refreshSpeechControls();
         setSpeechStatus(recognitionErrorMessage(event.error), true);
@@ -1184,6 +1213,7 @@
         if (run !== recognitionRun) return;
         updateTranscriptDisplay(recognitionFinalText);
         setSpeechStatus("No speech was recognized. Try again or type your message instead.", true);
+        setTutorState("idle");
       };
       recognition.onend = () => {
         if (run !== recognitionRun) return;
@@ -1191,10 +1221,12 @@
       };
       recognition.start();
       listening = true;
+      setTutorState("listening");
       refreshSpeechControls();
     } catch (error) {
       recognition = null;
       listening = false;
+      setTutorState("idle");
       updateTranscriptDisplay(recognitionFinalText);
       refreshSpeechControls();
       if (error?.name === "NotAllowedError" || error?.name === "SecurityError") {
@@ -1227,6 +1259,7 @@
     recognitionRun++;
     recognition = null;
     listening = false;
+    setTutorState("idle");
     updateTranscriptDisplay("");
     stopSpeechPlayback(false);
     refreshSpeechControls();
@@ -1243,6 +1276,7 @@
     }
     recognition = null;
     listening = false;
+    setTutorState("idle");
     refreshSpeechControls();
     setSpeechStatus("Microphone stopped. Your message is ready to send.");
   }
@@ -1497,20 +1531,27 @@
   async function sendMessage(rawText, { speakReply = false } = {}) {
     const text = rawText.trim();
     if (!text || busy) return;
+    if (speaking) stopSpeechPlayback(false);
     if (unsupportedActiveLanguage) {
+      setTutorState("idle");
       showAlert("This saved conversation uses a language that is no longer supported. Start a new conversation to keep practicing.");
       return;
     }
     stopVoiceForSend();
+    setTutorState("thinking");
     if (!navigator.onLine) {
       showConnectionAlert("You’re offline. Reconnect to the internet to send your message.");
       setConnection("error", "Offline");
+      setTutorState("idle");
       refreshAvailability();
       return;
     }
     if (!statusChecked || !apiReady) {
       await checkStatus();
-      if (!apiReady) return;
+      if (!apiReady) {
+        setTutorState("idle");
+        return;
+      }
     }
     if (!navigator.onLine) {
       setConnection("error", "Offline");
@@ -1524,6 +1565,7 @@
     input.value = "";
     resizeInput();
     busy = true;
+    setTutorState("thinking");
     refreshAvailability();
     addTyping();
     const requestController = new AbortController();
@@ -1603,6 +1645,7 @@
         activeChatRequestController = null;
       }
       busy = false;
+      setTutorState(speaking ? "speaking" : "idle");
       refreshAvailability();
       input.focus();
     }
@@ -1805,6 +1848,7 @@
       if (speaking) stopSpeechPlayback();
     }
   });
+  reducedMotionQuery?.addEventListener?.("change", () => speechAnimation.refreshMotionPreference());
   window.addEventListener("pagehide", stopVoiceForConversationChange);
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();

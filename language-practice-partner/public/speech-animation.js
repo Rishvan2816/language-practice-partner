@@ -18,12 +18,16 @@
     let speaking = false;
     let frameOpen = false;
     let timer = null;
+    let state = "idle";
 
     function render() {
       const animate = speaking && !isReducedMotion();
       for (const image of getImages()) {
         const stage = image.closest?.("[data-avatar-stage]") || image.parentElement;
         stage?.classList.toggle("is-speaking", animate);
+        stage?.classList.toggle("is-listening", state === "listening");
+        stage?.classList.toggle("is-thinking", state === "thinking");
+        if (stage?.dataset) stage.dataset.tutorState = state;
         const idleSrc = image.dataset.idleSrc;
         const speakingSrc = image.dataset.speakingSrc;
         if (idleSrc) image.src = animate && frameOpen ? speakingSrc : idleSrc;
@@ -37,8 +41,11 @@
       }
     }
 
-    function setSpeaking(value) {
-      speaking = Boolean(value);
+    function setState(nextState) {
+      state = ["idle", "listening", "thinking", "speaking"].includes(nextState)
+        ? nextState
+        : "idle";
+      speaking = state === "speaking";
       frameOpen = false;
       stopTimer();
       render();
@@ -55,19 +62,20 @@
       }, intervalMs);
     }
 
+    function setSpeaking(value) {
+      setState(value ? "speaking" : "idle");
+    }
+
     function refreshMotionPreference() {
-      if (speaking) setSpeaking(true);
+      if (speaking) setState("speaking");
       else render();
     }
 
     function stop() {
-      speaking = false;
-      frameOpen = false;
-      stopTimer();
-      render();
+      setState("idle");
     }
 
-    return { refreshMotionPreference, setSpeaking, stop };
+    return { refreshMotionPreference, setSpeaking, setState, stop };
   }
 
   return { createSpeechAnimation };

@@ -273,6 +273,10 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
 .send-button:disabled { cursor: not-allowed; opacity: .45; }
 .composer-hint { display: flex; justify-content: space-between; gap: 12px; margin: 9px 3px 0; color: #7c8982; font-size: 10px; }
 .app-alert { margin: 0 clamp(18px, 5vw, 66px) 12px; padding: 11px 13px; border: 1px solid #efc7bb; border-radius: 11px; background: #fff2ec; color: #914d3c; font-size: 12px; line-height: 1.5; }
+.alert-retry-button { margin-left: 10px; padding: 5px 8px; border: 1px solid #d7b7ab; border-radius: 7px; background: #fffaf7; color: #754536; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.alert-retry-button:hover:not(:disabled) { background: #fff; }
+.alert-retry-button:focus-visible { outline: 3px solid rgba(230,117,93,.5); outline-offset: 2px; }
+.alert-retry-button:disabled { cursor: wait; opacity: .55; }
 .app-alert[hidden] { display: none; }
 .app-alert strong { margin-right: 4px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
@@ -346,6 +350,7 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   .composer-wrap { padding: 12px 13px 14px; }
   .composer-hint { font-size: 9px; }
   .app-alert { margin-inline: 13px; }
+  .alert-retry-button { margin: 8px 0 0; }
   .auth-screen { min-height: auto; grid-template-columns: 1fr; gap: 20px; padding: 22px 16px; border-radius: 18px; }
   .auth-story h1 { max-width: 400px; margin-top: 9px; font-size: 34px; letter-spacing: -1.2px; }
   .auth-story > p:not(.eyebrow) { font-size: 13px; }

@@ -83,6 +83,7 @@ function loadEnvFile(filePath = path.join(APP_DIR, ".env")) {
 }
 
 function sendJson(response, statusCode, data) {
+  if (response.destroyed || response.writableEnded) return;
   response.writeHead(statusCode, {
     "Cache-Control": "no-store",
     "Content-Type": "application/json; charset=utf-8",
@@ -881,6 +882,15 @@ function createServer({
     }
 
     if (requestUrl.pathname === "/api/chat" && request.method === "POST") {
+      const clientAbortController = new AbortController();
+      const abortIfClientDisconnected = () => {
+        if (!response.writableEnded && !clientAbortController.signal.aborted) {
+          clientAbortController.abort(new DOMException("The client disconnected.", "AbortError"));
+        }
+      };
+      request.once("aborted", abortIfClientDisconnected);
+      response.once("close", abortIfClientDisconnected);
+
       const clientAddress = request.socket.remoteAddress || "unknown";
       if (!allowRequest(clientAddress)) {
         return sendJson(response, 429, {
@@ -973,10 +983,14 @@ function createServer({
               "x-goog-api-key": apiKey,
             },
             body: JSON.stringify(body),
-            signal: AbortSignal.timeout(45_000),
+            signal: AbortSignal.any([
+              clientAbortController.signal,
+              AbortSignal.timeout(45_000),
+            ]),
           },
         );
 
+        if (clientAbortController.signal.aborted || response.destroyed || response.writableEnded) return;
         if (!aiResponse.ok) {
           const statusCode = aiResponse.status === 429 ? 429 : 502;
           return sendJson(response, statusCode, {
@@ -995,6 +1009,7 @@ function createServer({
         }
         return sendJson(response, 200, result);
       } catch (error) {
+        if (clientAbortController.signal.aborted || response.destroyed || response.writableEnded) return;
         const isTimeout = error.name === "TimeoutError" || error.name === "AbortError";
         return sendJson(response, 502, {
           error: isTimeout

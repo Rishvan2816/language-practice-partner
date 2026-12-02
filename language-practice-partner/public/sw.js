@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "say-something-shell-v19";
+const CACHE_NAME = "say-something-shell-v20";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -12,7 +12,7 @@ const APP_SHELL = [
   "/speech-playback.js",
   "/chat-scroll.js",
   "/conversation-resize.js",
-  "/app.js?v=19",
+  "/app.js?v=20",
   "/manifest.webmanifest",
   "/icon.svg",
   "/icon-192.png",

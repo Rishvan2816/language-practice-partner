@@ -315,6 +315,59 @@ test("chat proxy sends the key only to Gemini and returns learning feedback", as
   }
 });
 
+test("client disconnect cancels an in-flight Gemini request", { timeout: 3000 }, async () => {
+  let startUpstream;
+  let cancelUpstream;
+  const upstreamStarted = new Promise((resolve) => {
+    startUpstream = resolve;
+  });
+  const upstreamCancelled = new Promise((resolve) => {
+    cancelUpstream = resolve;
+  });
+  let upstreamSignal;
+  const aiServer = createServer({
+    apiKey: "server-test-key",
+    fetchImpl: async (_url, options) => {
+      upstreamSignal = options.signal;
+      startUpstream();
+      return new Promise((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => {
+          cancelUpstream();
+          reject(options.signal.reason);
+        }, { once: true });
+      });
+    },
+  });
+  await new Promise((resolve) => aiServer.listen(0, "127.0.0.1", resolve));
+  const aiUrl = `http://127.0.0.1:${aiServer.address().port}`;
+  const clientController = new AbortController();
+
+  try {
+    const responsePromise = fetch(`${aiUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Hello",
+        language: "English",
+        level: "Beginner",
+        scenario: "Free conversation",
+        history: [],
+      }),
+      signal: clientController.signal,
+    });
+    const rejectedResponse = assert.rejects(responsePromise, { name: "AbortError" });
+    await upstreamStarted;
+    clientController.abort();
+    await upstreamCancelled;
+    await rejectedResponse;
+    assert.equal(upstreamSignal.aborted, true);
+  } finally {
+    await new Promise((resolve, reject) => {
+      aiServer.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test("static app shell is served with security headers", async () => {
   const response = await fetch(baseUrl);
   assert.equal(response.status, 200);
@@ -365,7 +418,7 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   assert.match(page, /data-activity="partner-practice"/);
   assert.match(page, /data-activity="language-quiz"/);
   assert.match(page, /data-activity="self-introductions"/);
-  assert.match(page, /src="\/app\.js\?v=19"/);
+  assert.match(page, /src="\/app\.js\?v=20"/);
   assert.match(page, /href="\/styles\.css\?v=19"/);
   assert.match(page, /<details class="history-section" aria-labelledby="history-title">/);
   assert.match(page, /<summary class="advanced-settings-summary">More settings<\/summary>/);
@@ -380,7 +433,7 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   assert.doesNotMatch(page, /value="(?:Spanish|French|Italian|German|Filipino)"/);
 
   const serviceWorker = await fetch(`${baseUrl}/sw.js`).then((response) => response.text());
-  assert.match(serviceWorker, /\/app\.js\?v=19/);
+  assert.match(serviceWorker, /\/app\.js\?v=20/);
   assert.match(serviceWorker, /\/cloud-store\.js/);
   assert.match(serviceWorker, /\/chat-scroll\.js/);
   assert.doesNotMatch(serviceWorker, /live-audio|v=11/);
@@ -404,6 +457,11 @@ test("account dashboard, voice controls, and illustrated avatars are served from
   assert.match(appScript, /speakSequence/);
   assert.match(appScript, /Word by word/);
   assert.match(appScript, /ChatScroll\.shouldFollow/);
+  assert.match(appScript, /signal:\s*requestController\.signal/);
+  assert.match(appScript, /activeChatRequestController\?\.abort\(\)/);
+  assert.match(appScript, /function showConnectionAlert/);
+  assert.match(appScript, /textContent = "Check connection"/);
+  assert.match(appScript, /Your message is back in the box/);
   const scrollScript = await fetch(`${baseUrl}/chat-scroll.js`).then((response) => response.text());
   assert.match(scrollScript, /FOLLOW_THRESHOLD = 72/);
   const speechPlaybackScript = await fetch(`${baseUrl}/speech-playback.js`).then((response) => response.text());

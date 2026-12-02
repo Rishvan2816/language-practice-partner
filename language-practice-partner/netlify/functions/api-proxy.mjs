@@ -65,6 +65,7 @@ export default async (request) => {
       headers,
       body,
       redirect: "manual",
+      signal: request.signal,
     });
     const responseHeaders = new Headers(upstream.headers);
     responseHeaders.set("Cache-Control", "no-store");

@@ -95,6 +95,7 @@
   let activeConversationId = "";
   let messages = [];
   let busy = false;
+  let activeChatRequestController = null;
   let deferredInstallPrompt = null;
   let apiReady = false;
   let statusChecked = false;
@@ -641,7 +642,7 @@
       || activityHints[activitySelect.value]
       || activityHints["partner-practice"];
     languageSelect.disabled = Boolean(unsupportedActiveLanguage);
-    input.disabled = Boolean(unsupportedActiveLanguage);
+    input.disabled = Boolean(unsupportedActiveLanguage) || busy;
     input.placeholder = unsupportedActiveLanguage
       ? "Start a new conversation to practice…"
       : `Write a message in ${getSettings().replyLanguage}…`;
@@ -660,6 +661,20 @@
     alertBox.hidden = false;
   }
 
+  function showConnectionAlert(message) {
+    showAlert(message);
+    const retryButton = document.createElement("button");
+    retryButton.className = "alert-retry-button";
+    retryButton.type = "button";
+    retryButton.textContent = "Check connection";
+    retryButton.addEventListener("click", async () => {
+      retryButton.disabled = true;
+      hideAlert();
+      await checkStatus();
+    });
+    alertBox.append(retryButton);
+  }
+
   function hideAlert() {
     alertBox.hidden = true;
     alertBox.replaceChildren();
@@ -672,6 +687,7 @@
   }
 
   function refreshAvailability() {
+    input.disabled = Boolean(unsupportedActiveLanguage) || busy;
     sendButton.disabled =
       Boolean(unsupportedActiveLanguage) ||
       busy ||
@@ -1386,12 +1402,16 @@
     refreshAvailability();
     if (!navigator.onLine) {
       setConnection("error", "Offline");
-      showAlert("You’re offline. The practice space still works, but sending messages needs an internet connection.");
+      showConnectionAlert("You’re offline. The practice space still works, but sending messages needs an internet connection.");
       return;
     }
     setConnection("", "Checking partner…");
     try {
-      const response = await fetch("/api/status", { headers: { Accept: "application/json" }, cache: "no-store" });
+      const response = await fetch("/api/status", {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
+      });
       if (!response.ok) throw new Error(`status-${response.status}`);
       const result = await response.json();
       statusChecked = true;
@@ -1415,10 +1435,10 @@
       updateAccountPanel(false);
       if (!navigator.onLine) {
         setConnection("error", "Offline");
-        showAlert("You’re offline. The app shell is available, but sending messages needs an internet connection.");
+        showConnectionAlert("You’re offline. The app shell is available, but sending messages needs an internet connection.");
       } else {
         setConnection("error", "Partner unavailable");
-        showAlert("We couldn’t reach the chat service. Check that the app server is running and try again.");
+        showConnectionAlert("We couldn’t reach the chat service. Check your internet connection and try again.");
       }
     }
     refreshAvailability();
@@ -1483,7 +1503,7 @@
     }
     stopVoiceForSend();
     if (!navigator.onLine) {
-      showAlert("You’re offline. Reconnect to the internet to send your message.");
+      showConnectionAlert("You’re offline. Reconnect to the internet to send your message.");
       setConnection("error", "Offline");
       refreshAvailability();
       return;
@@ -1492,16 +1512,22 @@
       await checkStatus();
       if (!apiReady) return;
     }
+    if (!navigator.onLine) {
+      setConnection("error", "Offline");
+      showConnectionAlert("You’re offline. Reconnect to the internet before sending your message.");
+      refreshAvailability();
+      return;
+    }
     hideAlert();
     const history = messages.map(({ role, text: messageText }) => ({ role, text: messageText }));
-    messages.push({ role: "user", text });
-    addMessage("user", text);
-    saveState();
+    const userBubble = addMessage("user", text);
     input.value = "";
     resizeInput();
     busy = true;
     refreshAvailability();
     addTyping();
+    const requestController = new AbortController();
+    activeChatRequestController = requestController;
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
@@ -1511,7 +1537,8 @@
           ...getSettings(),
           partner: voicePreferences.avatar,
           history
-        })
+        }),
+        signal: requestController.signal,
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -1519,7 +1546,17 @@
           throw new Error(result.error || "Gemini isn’t configured yet. Add the API key to the server’s private .env file and restart the app.");
         }
         if (response.status === 429) throw new Error("The practice partner is taking a breather. Wait a moment and try again.");
+        if (response.status === 502 || response.status === 504) {
+          const error = new Error(result.error || "The chat service couldn’t be reached. Check your connection and try again.");
+          error.connectionLost = true;
+          throw error;
+        }
         throw new Error(result.error || "The chat service couldn’t answer just now. Please try again.");
+      }
+      if (requestController.signal.aborted || !navigator.onLine) {
+        const error = new Error("The connection was lost before the reply arrived.");
+        error.name = "AbortError";
+        throw error;
       }
       if (typeof result.reply !== "string" || !result.reply.trim()) throw new Error("The chat service returned an empty reply. Please try again.");
       const reply = {
@@ -1531,6 +1568,7 @@
         ...(Array.isArray(result.vocabulary) ? { vocabulary: result.vocabulary } : {})
       };
       $("#typing-indicator")?.remove();
+      messages.push({ role: "user", text });
       messages.push(reply);
       addMessage("model", reply.text, reply);
       saveState();
@@ -1540,13 +1578,30 @@
       }
     } catch (error) {
       $("#typing-indicator")?.remove();
-      const detail = error instanceof TypeError
-        ? "We couldn’t connect to the chat service. Check your internet connection and try again."
-        : error.message;
-      showAlert(detail);
-      if (!navigator.onLine) setConnection("error", "Offline");
-      // Keep the learner's message in the local transcript; they can continue after resolving the issue.
+      userBubble.remove();
+      input.value = text;
+      resizeInput();
+      const connectionLost =
+        error.connectionLost === true ||
+        !navigator.onLine ||
+        error instanceof TypeError ||
+        error.name === "AbortError";
+      if (connectionLost) {
+        apiReady = false;
+        statusChecked = false;
+        setConnection("error", navigator.onLine ? "Partner unavailable" : "Offline");
+        showConnectionAlert(
+          navigator.onLine
+            ? "The chat service couldn’t be reached. Your message is back in the box; check your connection and try again."
+            : "You’re offline. Your message is back in the box and was not sent for a reply.",
+        );
+      } else {
+        showAlert(error.message);
+      }
     } finally {
+      if (activeChatRequestController === requestController) {
+        activeChatRequestController = null;
+      }
       busy = false;
       refreshAvailability();
       input.focus();
@@ -1738,8 +1793,10 @@
   window.addEventListener("offline", () => {
     apiReady = false;
     statusChecked = true;
+    activeChatRequestController?.abort();
+    if (listening) stopVoiceCapture();
     setConnection("error", "Offline");
-    showAlert("You’re offline. The practice space still works, but sending messages needs an internet connection.");
+    showConnectionAlert("You’re offline. The practice space still works, but sending messages needs an internet connection.");
     refreshAvailability();
   });
   document.addEventListener("visibilitychange", () => {

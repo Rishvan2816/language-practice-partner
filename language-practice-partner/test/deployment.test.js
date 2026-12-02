@@ -9,10 +9,12 @@ test("Netlify proxy forwards same-origin API requests to the configured HTTPS ba
   const originalBackend = process.env.RENDER_API_URL;
   let observedUrl = "";
   let observedCookie = "";
+  let observedSignal = null;
   process.env.RENDER_API_URL = "https://practice-api.example";
   global.fetch = async (url, options) => {
     observedUrl = String(url);
     observedCookie = options.headers.get("cookie");
+    observedSignal = options.signal;
     return new Response(JSON.stringify({ aiConfigured: true }), {
       status: 200,
       headers: {
@@ -24,13 +26,19 @@ test("Netlify proxy forwards same-origin API requests to the configured HTTPS ba
   };
 
   try {
-    const response = await handler(new Request(
+    const controller = new AbortController();
+    const request = new Request(
       "https://practice-site.netlify.app/api/status?detail=1",
-      { headers: { Cookie: "lpp_session=opaque", Accept: "application/json" } },
-    ));
+      {
+        headers: { Cookie: "lpp_session=opaque", Accept: "application/json" },
+        signal: controller.signal,
+      },
+    );
+    const response = await handler(request);
     assert.equal(response.status, 200);
     assert.equal(observedUrl, "https://practice-api.example/api/status?detail=1");
     assert.equal(observedCookie, "lpp_session=opaque");
+    assert.equal(observedSignal, request.signal);
     assert.equal(response.headers.get("content-encoding"), null);
     assert.equal(response.headers.get("content-length"), null);
     assert.deepEqual(await response.json(), { aiConfigured: true });
